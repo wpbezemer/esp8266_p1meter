@@ -23,6 +23,11 @@
 #define GITHUB_USER         "wpbezemer"
 #define GITHUB_REPO         "esp8266_p1meter"
 
+// * DSMR netwerkpoort: geeft de ruwe telegrammen door aan bijv. de DSMR integratie van
+//   Home Assistant (verbinding: netwerk, host = IP van de P1 meter, poort hieronder).
+//   Aan/uit via /settings. Max. 2 gelijktijdige verbindingen.
+#define DSMR_TCP_PORT 8088
+
 // * Home Assistant discovery prefix (standaard "homeassistant") — voor de firmware update entiteit
 #define HA_DISCOVERY_PREFIX "homeassistant"
 
@@ -66,6 +71,9 @@ long SHORT_POWER_OUTAGES;
 long LONG_POWER_OUTAGES;
 long SHORT_POWER_DROPS;
 long SHORT_POWER_PEAKS;
+// Belgische meters (capaciteitstarief): kwartiergemiddelde en maandpiek, in W (x1000 kW)
+long AVG_DEMAND_QUARTER;
+long MAX_DEMAND_MONTH;
 char DSRMVERSION[10];
 char DSRMTIMESTAMP[20];
 char EQUIPMENTID[64];
@@ -95,6 +103,9 @@ const TelegramField fields[] = {
     {"1-0:42.7.0", &L2_INSTANT_POWER_RETURN, '*'},
     {"1-0:62.7.0", &L3_INSTANT_POWER_RETURN, '*'},
     {"0-1:24.2.1", &GAS_METER_M3, '*'},
+    {"0-1:24.2.3", &GAS_METER_M3, '*'},          // gas op Belgische meters (Fluvius)
+    {"1-0:1.4.0", &AVG_DEMAND_QUARTER, '*'},     // BE: huidig kwartiergemiddelde (kW)
+    {"1-0:1.6.0", &MAX_DEMAND_MONTH, '*'},       // BE: hoogste kwartierpiek deze maand (kW)
     {"0-0:96.14.0", &ACTUAL_TARIF_GROUP, ')'},
     {"0-0:96.7.21", &SHORT_POWER_OUTAGES, ')'},
     {"0-0:96.7.9", &LONG_POWER_OUTAGES, ')'},
@@ -106,6 +117,8 @@ const TelegramField fields[] = {
 // {"start of telegram line", "variable name", "sizeof(variable name)", "end character"}
 const TelegramStringField stringFields[] = {
     {"1-3:0.2.8", DSRMVERSION, sizeof(DSRMVERSION), ')'},
+    {"0-0:96.1.4", DSRMVERSION, sizeof(DSRMVERSION), ')'},   // versie op Belgische meters
+    {"0-1:96.1.1", GASEQUIPMENTID, sizeof(GASEQUIPMENTID), ')'}, // gasmeter ID op Belgische meters
     {"0-0:1.0.0", DSRMTIMESTAMP, sizeof(DSRMTIMESTAMP), ')'},
     {"0-0:96.1.1", EQUIPMENTID, sizeof(EQUIPMENTID), ')'},
     {"0-1:24.1.0", GASMETERTYPE, sizeof(GASMETERTYPE), ')'},

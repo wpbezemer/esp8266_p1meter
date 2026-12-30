@@ -87,7 +87,8 @@ void scheduleRestart(unsigned long delayMs);
 #define EEPROM_ADDR_SETTINGS_FLAG   166    // 166
 #define EEPROM_ADDR_HA_DISCOVERY    167    // 167 (1 byte, 0/1)
 #define EEPROM_ADDR_UPDATE_INTERVAL 168    // 168-171 (4 bytes, unsigned long)
-// 172-173 waren GitHub versiecheck / auto-update (v2.7), nu ongebruikt
+#define EEPROM_ADDR_DSMR_PORT       172    // 172 (1 byte, 0xA5 = DSMR netwerkpoort aan; v2.7 gebruikte dit adres anders)
+// 173 was auto-update (v2.7), nu ongebruikt
 
 // * Initiate led blinker library
 Ticker ticker;
@@ -122,6 +123,18 @@ unsigned long rawStateAt = 0;
 
 // * Lange regel (langer dan de regelbuffer) wordt in stukken gelezen
 bool lineContinues = false;
+
+// * Belgische capaciteitsvelden: pas publiceren / aanmelden in HA als de meter ze stuurt
+bool capacitySeen = false;
+bool capacityAnnounced = false;
+
+// * DSMR netwerkpoort (ruwe telegrammen), zie DSMR_TCP_PORT in variables.h
+#define DSMR_MAX_CLIENTS 2
+bool dsmrPortEnabled = false;
+bool dsmrServerRunning = false;
+WiFiServer dsmrServer(DSMR_TCP_PORT);
+WiFiClient dsmrClients[DSMR_MAX_CLIENTS];
+bool dsmrSynced[DSMR_MAX_CLIENTS];   // pas doorsturen vanaf het begin ('/') van een telegram
 
 // * Statistieken voor de info pagina
 struct Stats {
@@ -383,6 +396,7 @@ void handleApiLive(AsyncWebServerRequest *request) {
         L3_INSTANT_POWER_USAGE, L3_INSTANT_POWER_RETURN, L3_INSTANT_POWER_CURRENT, L3_VOLTAGE);
     resp->printf_P(PSTR(",\"ev\":[%ld,%ld,%ld,%ld]"),
         SHORT_POWER_OUTAGES, LONG_POWER_OUTAGES, SHORT_POWER_DROPS, SHORT_POWER_PEAKS);
+    if (capacitySeen) resp->printf_P(PSTR(",\"cap\":[%ld,%ld]"), AVG_DEMAND_QUARTER, MAX_DEMAND_MONTH);
     resp->print('}');
     request->send(resp);
 }
@@ -439,6 +453,9 @@ void handleApiInfo(AsyncWebServerRequest *request) {
     resp->print(F(",\"dsmr_version\":")); printJsonString(*resp, DSRMVERSION);
     resp->print(F(",\"meter_time\":"));   printJsonString(*resp, DSRMTIMESTAMP);
     resp->print(F(",\"latest_ha\":"));    printJsonString(*resp, LATEST_HA_VERSION);
+    resp->printf_P(PSTR(",\"dsmr_port\":%s,\"dsmr_port_nr\":%d,\"dsmr_clients\":%d"),
+        dsmrServerRunning ? "true" : "false", DSMR_TCP_PORT, dsmrClientCount());
+    resp->printf_P(PSTR(",\"capacity\":%s"), capacitySeen ? "true" : "false");
     resp->print(F(",\"meter_id\":"));     printJsonString(*resp, EQUIPMENTID);
     resp->print(F(",\"gas_id\":"));       printJsonString(*resp, GASEQUIPMENTID);
     resp->print('}');
@@ -452,6 +469,7 @@ void handleApiSettingsGet(AsyncWebServerRequest *request) {
     resp->print('{');
     resp->printf_P(PSTR("\"interval\":%lu"), updateInterval / 1000UL);
     resp->printf_P(PSTR(",\"ha_discovery\":%s"), HA_DISCOVERY ? "true" : "false");
+    resp->printf_P(PSTR(",\"dsmr_port\":%s,\"dsmr_port_nr\":%d"), dsmrPortEnabled ? "true" : "false", DSMR_TCP_PORT);
     resp->print(F(",\"mqtt_host\":"));  printJsonString(*resp, MQTT_HOST);
     resp->print(F(",\"mqtt_port\":"));  printJsonString(*resp, MQTT_PORT);
     resp->print(F(",\"mqtt_user\":"));  printJsonString(*resp, MQTT_USER);
@@ -471,6 +489,11 @@ void handleApiSettingsPost(AsyncWebServerRequest *request) {
         if (s < 1 || s > 3600) { request->send(400, "application/json", "{\"ok\":false,\"error\":\"interval moet 1-3600 zijn\"}"); return; }
         updateInterval = (unsigned long)s * 1000UL;
         EEPROM.put(EEPROM_ADDR_UPDATE_INTERVAL, updateInterval);
+    }
+    if (hasAnyParam(request, "dsmr_port")) {
+        dsmrPortEnabled = paramValue(request, "dsmr_port") == "1";
+        EEPROM.write(EEPROM_ADDR_DSMR_PORT, dsmrPortEnabled ? 0xA5 : 0);
+        // starten/stoppen gebeurt in loop(), niet in deze async callback
     }
     if (hasAnyParam(request, "ha_discovery")) {
         bool on = paramValue(request, "ha_discovery") == "1";
@@ -817,6 +840,13 @@ void haDiscovery(const String& setHomeAssistant) {
     sendHomeAssistantConfig(F("Safe Mode"),                    F("safe_mode"),                 F("other"),       setHomeAssistant, true);
     sendHomeAssistantConfig(F("IP Address"),                   F("ip_address"),                F("ipaddress"),   setHomeAssistant, false);
 
+    // Belgische capaciteitsvelden: alleen aanmelden als de meter ze stuurt (uitzetten: altijd)
+    if (capacitySeen || setHomeAssistant == "off") {
+        sendHomeAssistantConfig(F("Average Demand Quarter"),   F("average_demand_quarter"),    F("power"),       setHomeAssistant, false);
+        sendHomeAssistantConfig(F("Max Demand Month"),         F("max_demand_month"),          F("power"),       setHomeAssistant, false);
+        capacityAnnounced = (setHomeAssistant == "on");
+    }
+
     sendFirmwareUpdateConfig(setHomeAssistant == "on");
 
     // v2.7 had "Update Available" en "Latest Version" sensors: retained config en state opruimen
@@ -954,6 +984,20 @@ void send_data_to_broker() {
             }
         }
     }
+    // Belgische capaciteitsvelden (alleen als de meter ze stuurt)
+    if (capacitySeen) {
+        static long prevAvg = -1, prevMax = -1;
+        if (forceAll || AVG_DEMAND_QUARTER != prevAvg) {
+            snprintf(valueBuf, sizeof(valueBuf), "%ld", AVG_DEMAND_QUARTER);
+            if (send_metric("average_demand_quarter", valueBuf)) prevAvg = AVG_DEMAND_QUARTER;
+            sent++;
+        }
+        if (forceAll || MAX_DEMAND_MONTH != prevMax) {
+            snprintf(valueBuf, sizeof(valueBuf), "%ld", MAX_DEMAND_MONTH);
+            if (send_metric("max_demand_month", valueBuf)) prevMax = MAX_DEMAND_MONTH;
+            sent++;
+        }
+    }
     stats.lastPublishAt    = now;
     stats.lastPublishCount = sent;
     DEBUG_PRINTF("Delta: %d/%d topics verstuurd\n", sent, (int)count);
@@ -1036,6 +1080,72 @@ void rawFree() {
     rawLen = 0;
 }
 
+// **********************************
+// * DSMR netwerkpoort              *
+// **********************************
+// Stuurt de bytes van de P1 poort ongewijzigd door (zoals ser2net), zodat bijvoorbeeld de
+// DSMR integratie van Home Assistant de meter via het netwerk kan uitlezen.
+
+void dsmrStart() {
+    if (dsmrServerRunning || safeMode) return;
+    dsmrServer.begin();
+    dsmrServer.setNoDelay(true);
+    dsmrServerRunning = true;
+    DEBUG_PRINTF("DSMR poort %d actief\n", DSMR_TCP_PORT);
+}
+
+void dsmrStop() {
+    if (!dsmrServerRunning) return;
+    for (auto &c : dsmrClients) c.stop();
+    dsmrServer.stop();
+    dsmrServerRunning = false;
+}
+
+int dsmrClientCount() {
+    int n = 0;
+    for (auto &c : dsmrClients) if (c.connected()) n++;
+    return n;
+}
+
+// In loop(): nieuwe verbindingen aannemen, verbroken opruimen, binnenkomende data negeren
+void dsmrHandle() {
+    if (!dsmrServerRunning) return;
+    if (dsmrServer.hasClient()) {
+        WiFiClient nc = dsmrServer.accept();
+        bool placed = false;
+        for (int i = 0; i < DSMR_MAX_CLIENTS; i++) {
+            if (!dsmrClients[i].connected()) {
+                dsmrClients[i].stop();
+                dsmrClients[i] = nc;
+                dsmrClients[i].setNoDelay(true);
+                dsmrSynced[i] = false;
+                placed = true;
+                break;
+            }
+        }
+        if (!placed) nc.stop();   // vol
+    }
+    for (auto &c : dsmrClients) {
+        if (!c.connected()) continue;
+        while (c.available()) c.read();
+    }
+}
+
+// Vanuit de P1 leeslus: een regel (of stuk van een lange regel) doorsturen.
+// Een client die niet bijhoudt wordt verbroken, zodat de P1 uitlezing nooit blokkeert.
+void dsmrForward(const char *data, int len, bool isStart) {
+    for (int i = 0; i < DSMR_MAX_CLIENTS; i++) {
+        WiFiClient &c = dsmrClients[i];
+        if (!c.connected()) continue;
+        if (!dsmrSynced[i]) {
+            if (!isStart) continue;
+            dsmrSynced[i] = true;
+        }
+        if ((int)c.availableForWrite() < len) { c.stop(); continue; }
+        c.write((const uint8_t*)data, len);
+    }
+}
+
 // Leest beschikbare regels van de P1 poort. Wordt ELKE loop aangeroepen, zodat de
 // 1KB RX buffer nooit overloopt (ook niet bij een interval van 60 s). Of er naar
 // MQTT gestuurd wordt bepaalt validateTelegram() op basis van het interval.
@@ -1058,6 +1168,7 @@ void read_p1_hardwareserial() {
         telegram[len] = 0;
 
         if (rawState == RAW_WAIT || rawState == RAW_CAPTURING) rawAppend(telegram, len, isStart);
+        if (dsmrServerRunning) dsmrForward(telegram, len, isStart);
         yield();
 
         if (partOfLong) {
@@ -1141,6 +1252,7 @@ bool decode_telegram(int len) {
         for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
             if (strncmp(line, fields[i].key, strlen(fields[i].key)) == 0) {
                 *fields[i].target = getValue(line, strlen(line), '(', fields[i].stopChar);
+                if (fields[i].target == &AVG_DEMAND_QUARTER) capacitySeen = true;
                 matched = true;
                 break;
             }
@@ -1203,6 +1315,12 @@ void writeTelegramJson(Print &f) {
     f.printf_P(PSTR("    \"short_power_drops\": %ld,\n"), SHORT_POWER_DROPS);
     f.printf_P(PSTR("    \"short_power_peaks\": %ld\n"), SHORT_POWER_PEAKS);
     f.println(F("  },"));
+    if (capacitySeen) {
+        f.println(F("  \"capacity\": {"));
+        f.printf_P(PSTR("    \"average_demand_quarter\": { \"value\": %.3f, \"unit\": \"kW\" },\n"), AVG_DEMAND_QUARTER / 1000.00);
+        f.printf_P(PSTR("    \"max_demand_month\": { \"value\": %.3f, \"unit\": \"kW\" }\n"), MAX_DEMAND_MONTH / 1000.00);
+        f.println(F("  },"));
+    }
     f.println(F("  \"rawtelegram\": ["));
     // Alleen gevuld als er recent een ruw telegram is opgevangen via /api/raw (debug)
     bool firstLine = true;
@@ -1337,6 +1455,7 @@ void setup_webserver() {
 void setup() {
     crashguardBoot();   // als eerste: crash herkennen en eventueel veilige modus kiezen
     EEPROM.begin(256);   // hoogste gebruikte adres is 173; buffer staat permanent in RAM
+    dsmrPortEnabled = (EEPROM.read(EEPROM_ADDR_DSMR_PORT) == 0xA5);
     Serial.setRxBufferSize(2048);   // ruim 2 s aan P1 data: overleeft een blokkerende MQTT connect
     Serial.begin(BAUD_RATE, SERIAL_8N1, SERIAL_FULL);
     Serial.setTimeout(200);   // een regel komt binnen ~10 ms; voorkomt 1 s blokkeren
@@ -1501,6 +1620,11 @@ void loop() {
     ArduinoOTA.handle();
     MDNS.update();
 
+    // DSMR netwerkpoort volgens de instelling starten/stoppen (alleen met WiFi)
+    if (dsmrPortEnabled && !dsmrServerRunning && WiFi.status() == WL_CONNECTED) dsmrStart();
+    if (!dsmrPortEnabled && dsmrServerRunning) dsmrStop();
+    dsmrHandle();
+
     // Ruw telegram (debug): niet eindeloos geheugen vasthouden
     if (rawState != RAW_IDLE) {
         unsigned long limit = (rawState == RAW_READY) ? RAW_KEEP_TIMEOUT : RAW_WAIT_TIMEOUT;
@@ -1566,6 +1690,13 @@ void loop() {
     mqtt_client.loop();
 
     if (safeMode) return;   // veilige modus: geen discovery / data, alleen status
+
+    // Meter stuurt (sinds kort) Belgische capaciteitsvelden: die twee sensors nog aanmelden
+    if (HA_DISCOVERY && haDiscoverySetupRun && capacitySeen && !capacityAnnounced) {
+        sendHomeAssistantConfig(F("Average Demand Quarter"), F("average_demand_quarter"), F("power"), "on", false);
+        sendHomeAssistantConfig(F("Max Demand Month"),       F("max_demand_month"),       F("power"), "on", false);
+        capacityAnnounced = true;
+    }
 
     if (HA_DISCOVERY && !haDiscoverySetupRun) {
         haDiscovery("on");

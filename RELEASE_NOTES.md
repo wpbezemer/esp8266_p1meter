@@ -6,6 +6,12 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 - **minor** (2.8 → 2.9): nieuwe functie
 - **major** (2 → 3): niet compatibel met de vorige versie (bijv. andere instellingen of MQTT topics)
 
+## 2.10.0
+
+- **DSMR netwerkpoort** (aan/uit op `/settings`, poort 8088): ruwe telegrammen voor de standaard DSMR integratie van Home Assistant, ook zonder MQTT. Max. 2 verbindingen, blokkeert de uitlezing nooit
+- **Belgische meters**: kwartiergemiddelde en maandpiek (capaciteitstarief) als MQTT/HA sensors en op het dashboard; gas, versie en gasmeter ID van Fluvius meters. Verschijnen alleen als de meter ze stuurt
+- Leeslogica en doorsturen getest met Nederlandse en Belgische voorbeeldtelegrammen
+
 ## 2.9.1
 
 - Update-balk bovenaan elke pagina als er een nieuwere firmware is (volgens Home Assistant, of anders via de browser bij GitHub, 6 uur onthouden)

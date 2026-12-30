@@ -691,6 +691,29 @@ Upload een lokaal gecompileerd of gedownload `.bin` bestand. Exporteer dit vanui
 
 ---
 
+## DSMR netwerkpoort (Home Assistant zonder MQTT)
+
+De P1 meter kan de ruwe telegrammen ook doorgeven via een netwerkpoort, zoals een "ser2net" P1 lezer. Dan werkt de standaard **DSMR Slimme Meter** integratie van Home Assistant, ook zonder MQTT broker. Andere tools die een P1 netwerkpoort lezen (zoals DSMR-reader) werken op dezelfde manier.
+
+1. Zet op `/settings` **DSMR netwerkpoort** aan (poort `8088`, in te stellen met `DSMR_TCP_PORT` in `variables.h`).
+2. Home Assistant: **Instellingen → Apparaten en diensten → Integratie toevoegen → DSMR Slimme Meter**.
+3. Kies **Netwerk**, vul het IP-adres van de P1 meter in en poort **8088**. DSMR versie: **5** (Nederland) of **5B** (België).
+
+MQTT en de DSMR poort kunnen tegelijk aan staan. Maximaal 2 gelijktijdige verbindingen; een verbinding die de data niet bijhoudt wordt verbroken, zodat de P1 uitlezing nooit blokkeert.
+
+## Belgische meters
+
+De firmware leest ook de velden van Belgische (Fluvius) meters:
+
+| Topic | Omschrijving | Eenheid |
+|-------|-------------|---------|
+| `.../average_demand_quarter/state` | Huidig kwartiergemiddelde (capaciteitstarief) | W (÷1000 = kW) |
+| `.../max_demand_month/state` | Hoogste kwartierpiek deze maand | W (÷1000 = kW) |
+
+Ook het gas (`0-1:24.2.3`), de versie (`0-0:96.1.4`) en de gasmeter ID (`0-1:96.1.1`) van Belgische meters worden gelezen. De capaciteitsvelden verschijnen pas (in MQTT, Home Assistant, het dashboard en `/telegram`) als de meter ze stuurt; op Nederlandse meters zie je ze dus niet.
+
+> Let op: op Belgische meters betekent tarief 1 *dag* en 2 *nacht*, in Nederland is 1 *laag* en 2 *normaal*.
+
 ## Update melding in Home Assistant
 
 De ESP8266 heeft te weinig geheugen voor een HTTPS verbinding met GitHub. Daarom doet Home Assistant de versiecheck en geeft het resultaat via MQTT door. De P1 meter verschijnt dan in HA onder **Instellingen → Updates** zodra er een nieuwe versie is, met een link naar de release. Ook `/update` en `/info` laten de versie zien die HA doorgaf.

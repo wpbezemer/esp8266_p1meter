@@ -84,6 +84,7 @@ app.innerHTML=`<div class="grid">
 <div class="card"><h2>Per fase</h2><table><thead><tr><th></th><th class="r">Verbruik</th><th class="r">Terug</th><th class="r">Stroom</th><th class="r">Spanning</th></tr></thead><tbody id="ph"></tbody></table></div>
 <div class="grid"><div class="card"><h2>Meterstanden</h2><table id="tot"></table></div>
 <div class="card"><h2>Netkwaliteit</h2><table id="ev"></table></div></div>
+<div class="card hide" id="capc"><h2>Capaciteitstarief</h2><table id="cap"></table></div>
 <div class="card st" id="st"></div>`;
 every(()=>api('/api/live').then(d=>{
 $('#p').innerHTML=n(d.p,0)+' <small>W</small>';$('#r').innerHTML=n(d.r,0)+' <small>W</small>';
@@ -91,6 +92,7 @@ $('#tar').innerHTML=d.tarif==1?'Laag <small>(T1)</small>':d.tarif==2?'Normaal <s
 hist.push(d.p-d.r);if(hist.length>150)hist.shift();spark();
 $('#ph').innerHTML=d.ph.map((x,i)=>(i==0||x[3]>0)?`<tr><td><b>L${i+1}</b></td><td class="r use">${n(x[0],0)} W</td><td class="r ret">${n(x[1],0)} W</td><td class="r">${n(x[2]/1000,0)} A</td><td class="r">${n(x[3]/1000,1)} V</td></tr>`:'').join('');
 $('#tot').innerHTML=`<tr><td>Verbruik T1 (laag)</td><td class="r">${n(d.t1/1000,3)} kWh</td></tr><tr><td>Verbruik T2 (normaal)</td><td class="r">${n(d.t2/1000,3)} kWh</td></tr><tr><td>Teruglevering T1</td><td class="r">${n(d.r1/1000,3)} kWh</td></tr><tr><td>Teruglevering T2</td><td class="r">${n(d.r2/1000,3)} kWh</td></tr><tr><td>Gas</td><td class="r">${n(d.gas/1000,3)} m³</td></tr>`;
+if(d.cap){$('#capc').classList.remove('hide');$('#cap').innerHTML=`<tr><td>Kwartiergemiddelde nu</td><td class="r">${n(d.cap[0]/1000,3)} kW</td></tr><tr><td>Hoogste kwartier deze maand</td><td class="r">${n(d.cap[1]/1000,3)} kW</td></tr>`}
 $('#ev').innerHTML=`<tr><td>Korte onderbrekingen</td><td class="r">${d.ev[0]}</td></tr><tr><td>Lange onderbrekingen</td><td class="r">${d.ev[1]}</td></tr><tr><td>Spanningsdips L1</td><td class="r">${d.ev[2]}</td></tr><tr><td>Spanningspieken L1</td><td class="r">${d.ev[3]}</td></tr>`;
 $('#safe').classList.toggle('hide',!d.safe);const fresh=d.age>=0&&d.age<5000;
 $('#st').innerHTML=`<span><span class="dot ${fresh?'ok':'bad'}"></span>Telegram: ${age(d.age)}</span><span><span class="dot ${d.mqtt?'ok':'bad'}"></span>MQTT ${d.mqtt?'verbonden':'niet verbonden'}</span><span>Interval: ${d.interval/1000} s</span><span>Telegrammen: ${d.ok} &middot; CRC fouten: ${d.crc}</span><span>Meter tijd: ${esc(d.ts)}</span>`;
@@ -119,7 +121,7 @@ $('#inf').innerHTML='<div class="grid">'+
 T('Systeem',[['Firmware','v'+esc(d.version)+(d.latest_ha&&vcmp(d.latest_ha,d.version)>0?' <a href="/update" style="color:var(--bad)">→ v'+esc(d.latest_ha)+' beschikbaar</a>':'')],['Hostname',esc(d.hostname)],['Uptime',dur(d.uptime)],['Laatste reset',esc(d.reset_reason)],['Chip ID',d.chip_id],['CPU',d.cpu_mhz+' MHz'],['Core / SDK',esc(d.core)+' / '+esc(d.sdk).split('(')[0]],['Langste loop (10 s)',n(d.max_loop_us/1000,1)+' ms']])+
 T('Geheugen',[['Vrij heap',bytes(d.heap_free)],['Grootste blok',bytes(d.heap_max_block)],['Fragmentatie',d.heap_frag+' %'],['Flash',bytes(d.flash_size)+(d.flash_config&&d.flash_config!=d.flash_size?' <span style="color:var(--bad)">(build: '+bytes(d.flash_config)+'!)</span>':'')],['Sketch',bytes(d.sketch_size)],['Vrij voor OTA',bytes(d.sketch_free)],['Bestandssysteem',bytes(d.fs_used)+' / '+bytes(d.fs_total)]])+
 T('WiFi',[['SSID',esc(d.ssid)],['Signaal',d.rssi+' dBm ('+q+')'],['Kanaal',d.channel],['IP',d.ip],['Gateway',d.gateway],['DNS',d.dns],['MAC',d.mac],['BSSID',d.bssid],['Reconnects',d.wifi_reconnects]])+
-T('MQTT',[['Status','<span class="dot '+(d.mqtt_connected?'ok':'bad')+'"></span>'+(d.mqtt_connected?'verbonden':'niet verbonden (rc='+d.mqtt_state+')')],['Broker',esc(d.mqtt_host)+':'+esc(d.mqtt_port)],['Root topic','<span class="mono">'+esc(d.mqtt_topic)+'</span>'],['Interval',d.interval/1000+' s'],['Laatste publicatie',age(d.last_publish_age)+' ('+d.last_publish_count+' topics)'],['Berichten verstuurd',d.mqtt_publishes],['Mislukt',d.mqtt_failures],['Verbindingen',d.mqtt_reconnects],['HA discovery',d.ha_discovery?'aan':'uit']])+
+T('MQTT',[['Status','<span class="dot '+(d.mqtt_connected?'ok':'bad')+'"></span>'+(d.mqtt_connected?'verbonden':'niet verbonden (rc='+d.mqtt_state+')')],['Broker',esc(d.mqtt_host)+':'+esc(d.mqtt_port)],['Root topic','<span class="mono">'+esc(d.mqtt_topic)+'</span>'],['Interval',d.interval/1000+' s'],['Laatste publicatie',age(d.last_publish_age)+' ('+d.last_publish_count+' topics)'],['Berichten verstuurd',d.mqtt_publishes],['Mislukt',d.mqtt_failures],['Verbindingen',d.mqtt_reconnects],['HA discovery',d.ha_discovery?'aan':'uit'],['DSMR poort',d.dsmr_port?'aan, poort '+d.dsmr_port_nr+' ('+d.dsmr_clients+' verbonden)':'uit']])+
 T('P1 meter',[['Meter tijd',mtime(d.meter_time)],['Laatste telegram',age(d.last_telegram_age)],['Geldige telegrammen',d.telegrams_ok],['CRC fouten',d.crc_errors+(d.telegrams_ok?' ('+n(100*d.crc_errors/(d.telegrams_ok+d.crc_errors),2)+' %)':'')],['Telegrammen begonnen / afgesloten',d.telegram_starts+' / '+d.telegram_ends],['Gemiste seconden (metertijd)',d.meter_skipped+(d.telegrams_ok?' ('+n(100*d.meter_skipped/(d.telegrams_ok+d.meter_skipped),1)+' %)':'')],['Interval min / max',d.interval_min+' / '+d.interval_max+' ms'],['DSMR versie',esc(d.dsmr_version)],['Meter ID','<span class="mono">'+esc(d.meter_id)+'</span>'],['Gasmeter ID','<span class="mono">'+esc(d.gas_id)+'</span>']])+
 '</div>';
 }),5000)}
@@ -129,6 +131,7 @@ function vSettings(){
 app.innerHTML=`<div class="card"><h2>Algemeen</h2>
 <label>MQTT update interval (seconden, 1–3600)</label><input type="number" id="iv" min="1" max="3600">
 <div class="row"><div><div class="t">Home Assistant discovery</div><div class="s">Sensors automatisch aanmaken in Home Assistant</div></div><input type="checkbox" id="ha"></div>
+<div class="row"><div><div class="t">DSMR netwerkpoort</div><div class="s" id="dps">Ruwe telegrammen voor de DSMR integratie van Home Assistant</div></div><input type="checkbox" id="dp"></div>
 <div class="actions"><button id="s1">Opslaan</button></div><div id="m1"></div><p class="mut">Wordt direct actief, geen herstart nodig.</p></div>
 <div class="card"><h2>MQTT broker</h2>
 <label>Host</label><input type="text" id="mh" maxlength="63">
@@ -137,8 +140,8 @@ app.innerHTML=`<div class="card"><h2>Algemeen</h2>
 <label>Wachtwoord</label><input type="password" id="mw" maxlength="31" autocomplete="new-password" placeholder="leeg = ongewijzigd">
 <label>Root topic</label><input type="text" id="mt" maxlength="31">
 <div class="actions"><button id="s2">Opslaan en herstarten</button></div><div id="m2"></div></div>`;
-api('/api/settings').then(d=>{$('#iv').value=d.interval;$('#ha').checked=d.ha_discovery;$('#mh').value=d.mqtt_host;$('#mp').value=d.mqtt_port;$('#mu').value=d.mqtt_user;$('#mt').value=d.mqtt_topic;if(d.mqtt_pass_set)$('#mw').placeholder='•••••• (leeg = ongewijzigd)'}).catch(e=>msg($('#m1'),esc(e.message),'bad'));
-$('#s1').onclick=()=>post('/api/settings',{interval:$('#iv').value,ha_discovery:$('#ha').checked?1:0}).then(()=>msg($('#m1'),'Opgeslagen.','ok')).catch(e=>msg($('#m1'),esc(e.message),'bad'));
+api('/api/settings').then(d=>{$('#iv').value=d.interval;$('#ha').checked=d.ha_discovery;$('#dp').checked=d.dsmr_port;$('#dps').textContent='Ruwe telegrammen op poort '+d.dsmr_port_nr+' voor de DSMR integratie van Home Assistant (verbinding: netwerk)';$('#mh').value=d.mqtt_host;$('#mp').value=d.mqtt_port;$('#mu').value=d.mqtt_user;$('#mt').value=d.mqtt_topic;if(d.mqtt_pass_set)$('#mw').placeholder='•••••• (leeg = ongewijzigd)'}).catch(e=>msg($('#m1'),esc(e.message),'bad'));
+$('#s1').onclick=()=>post('/api/settings',{interval:$('#iv').value,ha_discovery:$('#ha').checked?1:0,dsmr_port:$('#dp').checked?1:0}).then(()=>msg($('#m1'),'Opgeslagen.','ok')).catch(e=>msg($('#m1'),esc(e.message),'bad'));
 $('#s2').onclick=()=>{if(!confirm('MQTT instellingen opslaan? De ESP herstart bij wijzigingen.'))return;post('/api/settings',{mqtt_host:$('#mh').value,mqtt_port:$('#mp').value,mqtt_user:$('#mu').value,mqtt_pass:$('#mw').value,mqtt_topic:$('#mt').value}).then(d=>d.restart?waitReboot($('#m2')):msg($('#m2'),'Niets gewijzigd.','ok')).catch(e=>msg($('#m2'),esc(e.message),'bad'))};
 }
 
