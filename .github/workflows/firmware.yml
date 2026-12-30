@@ -62,6 +62,9 @@ jobs:
           else
             arduino-cli lib install "ESP Async WebServer@${{ matrix.asyncwebserver }}"
           fi
+          # ESPAsyncTCP van ESP32Async (de "ESPAsyncTCP" in de Library Manager is een oude fork)
+          arduino-cli config set library.enable_unsafe_install true
+          arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncTCP.git
           echo "Geïnstalleerde libraries:"
           arduino-cli lib list
 
