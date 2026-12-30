@@ -6,6 +6,10 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 - **minor** (2.8 → 2.9): nieuwe functie
 - **major** (2 → 3): niet compatibel met de vorige versie (bijv. andere instellingen of MQTT topics)
 
+## 2.8.3
+
+- Diagnose telegram-verlies op `/info`: telegrammen begonnen / afgesloten, gemiste seconden volgens de klok van de meter, en het kortste en langste interval tussen twee geldige telegrammen
+
 ## 2.8.2
 
 - Compileert nu ook met ESPAsyncWebServer 3.11 en nieuwer (daar staan HTTP_GET/HTTP_POST in een eigen namespace en botsten ze met WiFiManager)

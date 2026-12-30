@@ -127,6 +127,14 @@ bool lineContinues = false;
 struct Stats {
     uint32_t telegramsOk     = 0;
     uint32_t crcErrors       = 0;
+    // Diagnose telegram-verlies: begonnen ('/'), afgesloten ('!') en gemiste seconden
+    // volgens de klok van de meter. starts ≈ ok → de meter stuurt ze niet (of ze komen
+    // niet aan op de RX pin); starts > ok + crc → de firmware verliest ze onderweg.
+    uint32_t telegramStarts  = 0;
+    uint32_t telegramEnds    = 0;
+    uint32_t meterSkipped    = 0;
+    unsigned long intervalMin = 0xFFFFFFFFUL;   // ms tussen twee geldige telegrammen
+    unsigned long intervalMax = 0;
     uint32_t mqttPublishes   = 0;
     uint32_t mqttFailures    = 0;
     uint32_t mqttReconnects  = 0;
@@ -414,6 +422,9 @@ void handleApiInfo(AsyncWebServerRequest *request) {
         stats.lastPublishAt ? (long)(now - stats.lastPublishAt) : -1L, stats.lastPublishCount);
     resp->printf_P(PSTR(",\"wifi_reconnects\":%u"), stats.wifiReconnects);
     resp->printf_P(PSTR(",\"telegrams_ok\":%u,\"crc_errors\":%u"), stats.telegramsOk, stats.crcErrors);
+    resp->printf_P(PSTR(",\"telegram_starts\":%u,\"telegram_ends\":%u,\"meter_skipped\":%u,\"interval_min\":%lu,\"interval_max\":%lu"),
+        stats.telegramStarts, stats.telegramEnds, stats.meterSkipped,
+        stats.intervalMin == 0xFFFFFFFFUL ? 0UL : stats.intervalMin, stats.intervalMax);
     resp->printf_P(PSTR(",\"last_telegram_age\":%ld"), stats.telegramsOk ? (long)(now - stats.lastTelegramAt) : -1L);
     resp->printf_P(PSTR(",\"max_loop_us\":%lu"), stats.maxLoopUs);
     resp->printf_P(PSTR(",\"interval\":%lu"), updateInterval);
@@ -988,6 +999,7 @@ void read_p1_hardwareserial() {
         const bool complete   = len < P1_MAXLINELENGTH;   // '\n' gevonden
         const bool partOfLong = lineContinues || !complete;
         const bool isStart    = !lineContinues && len > 0 && telegram[0] == '/';
+        if (isStart) stats.telegramStarts++;
         lineContinues = !complete;
         if (complete) telegram[len++] = '\n';
         telegram[len] = 0;
@@ -1006,11 +1018,32 @@ void read_p1_hardwareserial() {
 
 bool validateTelegram(int len) {
     const bool isEnd = memchr(telegram, '!', len) != nullptr;
+    if (isEnd) stats.telegramEnds++;
     bool result = decode_telegram(len);
     // Ongeldig telegram tijdens opvangen: opnieuw proberen met het volgende
     if (!result && isEnd && rawState == RAW_CAPTURING) rawState = RAW_WAIT;
     if (result) {
         const unsigned long now = millis();
+        if (stats.telegramsOk) {
+            const unsigned long iv = now - stats.lastTelegramAt;
+            if (iv < stats.intervalMin) stats.intervalMin = iv;
+            if (iv > stats.intervalMax) stats.intervalMax = iv;
+        }
+        // Seconden volgens de meter (YYMMDDhhmmssX): sprong > 1 s = gemiste telegrammen
+        static long prevMeterSec = -1;
+        long meterSec = -1;
+        if (strlen(DSRMTIMESTAMP) >= 12) {
+            const char *t = DSRMTIMESTAMP;
+            bool digits = true;
+            for (int k = 6; k < 12; k++) if (!isdigit((unsigned char)t[k])) digits = false;
+            if (digits) meterSec = ((t[6]-'0')*10 + (t[7]-'0')) * 3600L + ((t[8]-'0')*10 + (t[9]-'0')) * 60L + (t[10]-'0')*10 + (t[11]-'0');
+        }
+        if (meterSec >= 0 && prevMeterSec >= 0) {
+            long d = meterSec - prevMeterSec;
+            if (d < 0) d += 86400;                       // middernacht
+            if (d > 1 && d < 300) stats.meterSkipped += d - 1;
+        }
+        prevMeterSec = meterSec;
         stats.telegramsOk++;
         stats.lastTelegramAt = now;
 
