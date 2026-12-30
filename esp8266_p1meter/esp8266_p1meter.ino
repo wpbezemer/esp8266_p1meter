@@ -432,6 +432,7 @@ void handleApiInfo(AsyncWebServerRequest *request) {
     resp->print(F(",\"boot_reason\":")); printJsonString(*resp, bootReasonText().c_str());
     resp->printf_P(PSTR(",\"ha_discovery\":%s"), HA_DISCOVERY ? "true" : "false");
     resp->print(F(",\"dsmr_version\":")); printJsonString(*resp, DSRMVERSION);
+    resp->print(F(",\"meter_time\":"));   printJsonString(*resp, DSRMTIMESTAMP);
     resp->print(F(",\"meter_id\":"));     printJsonString(*resp, EQUIPMENTID);
     resp->print(F(",\"gas_id\":"));       printJsonString(*resp, GASEQUIPMENTID);
     resp->print('}');
