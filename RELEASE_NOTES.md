@@ -1,0 +1,50 @@
+# Release notes
+
+Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij elke firmware-wijziging verhoogd:
+
+- **patch** (2.8.0 → 2.8.1): bugfix of kleine verbetering
+- **minor** (2.8 → 2.9): nieuwe functie
+- **major** (2 → 3): niet compatibel met de vorige versie (bijv. andere instellingen of MQTT topics)
+
+## 2.8.1
+
+- Reserve WiFi via `secrets.h` (optioneel): heeft de ESP geen opgeslagen WiFi, dan verbindt hij daarmee in plaats van in het setup netwerk te blijven hangen
+- `/info`: waarschuwing als de Flash Size van de build afwijkt van de chip (oorzaak van "gewiste" WiFi en MQTT instellingen na een update)
+
+## 2.8.0
+
+**Webinterface**
+- Dashboard (live, elke seconde), device info, instellingen, bestandsbeheer (LittleFS) en firmware update in de browser
+- Versie-melding op `/update` via de GitHub API, door de browser (de ESP maakt geen verbinding met GitHub)
+- Ruw telegram op aanvraag voor debugging (`/api/raw`, knop op `/info`)
+- Optionele login (`WEB_USER` / `WEB_PASS`)
+
+**Stabiliteit en beheer op afstand**
+- Crash bewaking: reden, adressen, uptime en metertijd van de laatste crash op `/info` en via MQTT
+- Veilige modus na 3 crashes kort na elkaar; `/restart` start weer normaal, `/restart?safe=1` start in veilige modus
+- MQTT last will op `{root}/status` (online/offline), HA sensors worden "niet beschikbaar" als de meter wegvalt
+- Diagnose sensors in HA: Reset Reason, Crash Count, Safe Mode; event op `{root}/event`
+- WiFi herstel elke minuut, herstart na 30 minuten zonder WiFi
+- Optioneel wachtwoord op het setup access point (`WIFI_AP_PASSWORD`)
+
+**Optimalisaties**
+- P1 poort wordt continu gelezen; het interval bepaalt alleen de MQTT publicatie (geen buffer-overloop bij lange intervallen)
+- 500 ms tolerantie zodat een interval van 1 s geen telegrammen overslaat
+- `/telegram` uit RAM in plaats van elke cyclus naar flash schrijven (flash slijtage)
+- ~10 KB minder RAM: strings in flash, delta-detectie met hash, kleine regelbuffer (lange regels tellen wel mee voor de CRC), geen permanente telegram-buffers
+- Grotere seriële buffer (2 KB) en MQTT buffer (1 KB)
+
+**Bugfixes**
+- HA discovery aan/uit schreef 5 bytes over het update interval heen in EEPROM; "uit" werd na herstart als "aan" gelezen
+- `WiFi.disconnect()` wiste bij een WiFi-storing de opgeslagen WiFi gegevens
+- Telegram buffer was 2 bytes te klein
+- Blokkerende GitHub update en herstart in async callbacks (kon crashen)
+- Afgebroken firmware upload blokkeerde de volgende upload
+- Mislukte MQTT publish werd als verstuurd onthouden
+
+**Verwijderd**
+- Automatische versiecheck en auto-update op de ESP (githack, HTTPS op de ESP), HA sensors `update_available` en `latest_version` (worden automatisch opgeruimd)
+
+## 2.7.0
+
+- Zie de vorige README: REST API, HA discovery, web OTA updater, GitHub versiecheck
