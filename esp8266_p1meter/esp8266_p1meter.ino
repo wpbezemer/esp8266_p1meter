@@ -18,6 +18,18 @@
 #include <ESPAsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 
+// ESPAsyncWebServer >= 3.11 (ESP32Async) zet HTTP_GET/HTTP_POST in de namespace
+// AsyncWebRequestMethod, met andere waarden dan de HTTP_GET van ESP8266WebServer
+// (die via WiFiManager ook geladen is). Oudere versies gebruiken de globale namen.
+#if defined(ASYNCWEBSERVER_VERSION_MAJOR) && \
+    (ASYNCWEBSERVER_VERSION_MAJOR > 3 || (ASYNCWEBSERVER_VERSION_MAJOR == 3 && ASYNCWEBSERVER_VERSION_MINOR >= 11))
+  #define P1_GET  AsyncWebRequestMethod::HTTP_GET
+  #define P1_POST AsyncWebRequestMethod::HTTP_POST
+#else
+  #define P1_GET  HTTP_GET
+  #define P1_POST HTTP_POST
+#endif
+
 // * Debug mode — zet op 1 om Serial output te activeren, 0 voor productie
 #define DEBUG 0
 #if DEBUG
@@ -1194,36 +1206,36 @@ void setup_mdns() {
 // **********************************
 void setup_webserver() {
     // Webpagina's (één single-page app uit PROGMEM)
-    httpRestServer.on("/", HTTP_GET, handleRoot);
-    httpRestServer.on("/info", HTTP_GET, handlePage);
-    httpRestServer.on("/settings", HTTP_GET, handlePage);
-    httpRestServer.on("/files", HTTP_GET, handlePage);
+    httpRestServer.on("/", P1_GET, handleRoot);
+    httpRestServer.on("/info", P1_GET, handlePage);
+    httpRestServer.on("/settings", P1_GET, handlePage);
+    httpRestServer.on("/files", P1_GET, handlePage);
 
     // JSON API voor de pagina's
-    httpRestServer.on("/api/live", HTTP_GET, handleApiLive);
-    httpRestServer.on("/api/raw", HTTP_GET, handleApiRaw);
-    httpRestServer.on("/api/info", HTTP_GET, handleApiInfo);
-    httpRestServer.on("/api/settings", HTTP_GET, handleApiSettingsGet);
-    httpRestServer.on("/api/settings", HTTP_POST, handleApiSettingsPost);
-    httpRestServer.on("/api/fs/list", HTTP_GET, handleFsList);
-    httpRestServer.on("/api/fs/file", HTTP_GET, handleFsDownload);
-    httpRestServer.on("/api/fs/delete", HTTP_POST, handleFsDelete);
-    httpRestServer.on("/api/fs/upload", HTTP_POST, handleFsUploadDone, handleFsUploadChunk);
+    httpRestServer.on("/api/live", P1_GET, handleApiLive);
+    httpRestServer.on("/api/raw", P1_GET, handleApiRaw);
+    httpRestServer.on("/api/info", P1_GET, handleApiInfo);
+    httpRestServer.on("/api/settings", P1_GET, handleApiSettingsGet);
+    httpRestServer.on("/api/settings", P1_POST, handleApiSettingsPost);
+    httpRestServer.on("/api/fs/list", P1_GET, handleFsList);
+    httpRestServer.on("/api/fs/file", P1_GET, handleFsDownload);
+    httpRestServer.on("/api/fs/delete", P1_POST, handleFsDelete);
+    httpRestServer.on("/api/fs/upload", P1_POST, handleFsUploadDone, handleFsUploadChunk);
 
     // Bestaande REST API (v2.7 compatibel)
-    httpRestServer.on("/version", HTTP_GET, handleVersion);
-    httpRestServer.on("/restart", HTTP_GET, handleRestart);
-    httpRestServer.on("/interval/set", HTTP_GET, handleSetInterval);
-    httpRestServer.on("/interval", HTTP_GET, handleGetInterval);
-    httpRestServer.on("/haon", HTTP_GET, handleHaon);
-    httpRestServer.on("/haoff", HTTP_GET, handleHaoff);
-    httpRestServer.on("/mqtt", HTTP_GET, handleMQTTSettings);
-    httpRestServer.on("/telegram", HTTP_GET, handleTelegramJson);
-    httpRestServer.on("/update/check", HTTP_GET, handleUpdateCheck);
-    httpRestServer.on("/update/upload", HTTP_POST, handleUpdateUploadDone, handleUpdateUpload);
+    httpRestServer.on("/version", P1_GET, handleVersion);
+    httpRestServer.on("/restart", P1_GET, handleRestart);
+    httpRestServer.on("/interval/set", P1_GET, handleSetInterval);
+    httpRestServer.on("/interval", P1_GET, handleGetInterval);
+    httpRestServer.on("/haon", P1_GET, handleHaon);
+    httpRestServer.on("/haoff", P1_GET, handleHaoff);
+    httpRestServer.on("/mqtt", P1_GET, handleMQTTSettings);
+    httpRestServer.on("/telegram", P1_GET, handleTelegramJson);
+    httpRestServer.on("/update/check", P1_GET, handleUpdateCheck);
+    httpRestServer.on("/update/upload", P1_POST, handleUpdateUploadDone, handleUpdateUpload);
     // /update pas NA de /update/* routes: de server matcht "/update" ook als prefix van "/update/..."
-    httpRestServer.on("/update", HTTP_GET, handlePage);
-    httpRestServer.on("/update/", HTTP_GET, handlePage);
+    httpRestServer.on("/update", P1_GET, handlePage);
+    httpRestServer.on("/update/", P1_GET, handlePage);
 
     httpRestServer.onNotFound([](AsyncWebServerRequest *request) {
         request->send(404, "text/plain", "Not found");

@@ -6,6 +6,11 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 - **minor** (2.8 → 2.9): nieuwe functie
 - **major** (2 → 3): niet compatibel met de vorige versie (bijv. andere instellingen of MQTT topics)
 
+## 2.8.2
+
+- Compileert nu ook met ESPAsyncWebServer 3.11 en nieuwer (daar staan HTTP_GET/HTTP_POST in een eigen namespace en botsten ze met WiFiManager)
+- Automatische build op GitHub (twee library-versies) en installatie via de browser
+
 ## 2.8.1
 
 - Reserve WiFi via `secrets.h` (optioneel): heeft de ESP geen opgeslagen WiFi, dan verbindt hij daarmee in plaats van in het setup netwerk te blijven hangen

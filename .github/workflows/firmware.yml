@@ -23,6 +23,11 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # "latest" wordt gebruikt voor de release; 3.7.10 controleert dat oudere versies blijven werken
+        asyncwebserver: ["latest", "3.7.10"]
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -52,7 +57,11 @@ jobs:
           arduino-cli core install "esp8266:esp8266@$CORE_VERSION"
           arduino-cli lib update-index
           arduino-cli lib install "WiFiManager@2.0.17" "PubSubClient@2.8" "ArduinoJson@7.2.1"
-          arduino-cli lib install "ESP Async WebServer" "ESPAsyncTCP"
+          if [ "${{ matrix.asyncwebserver }}" = "latest" ]; then
+            arduino-cli lib install "ESP Async WebServer"
+          else
+            arduino-cli lib install "ESP Async WebServer@${{ matrix.asyncwebserver }}"
+          fi
           echo "Geïnstalleerde libraries:"
           arduino-cli lib list
 
@@ -71,7 +80,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: firmware-${{ steps.version.outputs.version }}
+          name: firmware-${{ steps.version.outputs.version }}-aws${{ matrix.asyncwebserver }}
           path: |
             firmware.bin
             firmware.elf
@@ -87,7 +96,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: firmware-${{ needs.build.outputs.version }}
+          name: firmware-${{ needs.build.outputs.version }}-awslatest
       - name: Release notes voor deze versie
         run: |
           v="${{ needs.build.outputs.version }}"
@@ -116,7 +125,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: firmware-${{ needs.build.outputs.version }}
+          name: firmware-${{ needs.build.outputs.version }}-awslatest
       - name: Installatiepagina samenstellen
         run: |
           v="${{ needs.build.outputs.version }}"
