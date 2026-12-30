@@ -696,8 +696,8 @@ Upload een lokaal gecompileerd of gedownload `.bin` bestand. Exporteer dit vanui
 De GitHub Action `.github/workflows/firmware.yml` compileert de firmware bij elke push en pull request (compileerfouten zie je direct op GitHub). Een release gaat zo:
 
 1. Verhoog `APPVERSION` in `esp8266_p1meter/settings.h` en voeg een kopje `## X.Y.Z` toe aan `RELEASE_NOTES.md`.
-2. Merge naar `master` en maak een tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. De Action controleert dat de tag gelijk is aan `APPVERSION`, maakt de GitHub release met `firmware.bin` en `firmware.elf`, en werkt de installatiepagina bij.
+2. Merge naar `master`. De Action bouwt de firmware en werkt de installatiepagina bij.
+3. Maak op GitHub een release: **Releases → Draft a new release → Choose a tag:** `vX.Y.Z` (*Create new tag on publish*, target `master`) → **Publish release**. De Action controleert dat de tag gelijk is aan `APPVERSION` en hangt `firmware.bin` en `firmware.elf` aan de release. Laat je de beschrijving leeg, dan vult hij de release notes in.
 
 Eenmalig nodig: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 

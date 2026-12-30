@@ -1,6 +1,7 @@
 # Bouwt de firmware bij elke push en pull request (vangt compileerfouten af).
-# Bij een tag vX.Y.Z: GitHub release met firmware.bin + firmware.elf en de
-# installatiepagina (ESP Web Tools) op GitHub Pages bijwerken.
+# Push naar master: installatiepagina (ESP Web Tools) op GitHub Pages bijwerken.
+# Release vX.Y.Z (gemaakt op GitHub, of tag push): firmware.bin + firmware.elf
+# aan de release hangen.
 name: Firmware
 
 on:
@@ -8,7 +9,13 @@ on:
     branches: ['**']
     tags: ['v*']
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -107,16 +114,25 @@ jobs:
           printf '\n---\nInstalleren via de browser: https://%s.github.io/%s/\n\n`firmware.elf` is voor het decoderen van crash-adressen (ESP Exception Decoder).\n' \
             "${GITHUB_REPOSITORY_OWNER}" "${GITHUB_REPOSITORY#*/}" >> notes.md
           cat notes.md
-      - name: GitHub release maken
+      - name: Firmware aan de release hangen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" firmware.bin firmware.elf \
-            --title "$GITHUB_REF_NAME" --notes-file notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" firmware.bin firmware.elf --clobber
+            # Lege beschrijving? Dan de release notes invullen
+            if [ -z "$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)" ]; then
+              gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" firmware.bin firmware.elf \
+              --title "$GITHUB_REF_NAME" --notes-file notes.md
+          fi
 
   pages:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, release]
+    # Vanaf master (de release-branch): mag standaard naar github-pages deployen
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       pages: write
