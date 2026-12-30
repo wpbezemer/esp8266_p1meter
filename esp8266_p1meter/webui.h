@@ -115,7 +115,7 @@ const q=d.rssi>-60?'goed':d.rssi>-75?'redelijk':'zwak';
 $('#inf').innerHTML='<div class="grid">'+
 (()=>{$('#safe').classList.toggle('hide',!d.safe_mode);const c=d.last_crash;return T('Stabiliteit',[['Modus',d.safe_mode?'<span class="dot bad"></span>veilige modus':'<span class="dot ok"></span>normaal'],['Reden laatste start',esc(d.boot_reason)],['Crashes na elkaar',d.crash_count],['Laatste crash',c?esc(c.reason)+(c.meter_time?' <span class="mut">('+esc(c.meter_time)+')</span>':''):'geen'],...(c?[['Uptime bij crash',c.uptime?dur(c.uptime):'?'],['Vrij heap bij crash',c.free_heap?bytes(c.free_heap):'?'],['epc1 / excvaddr','<span class="mono">'+c.epc1+' / '+c.excvaddr+'</span>'],['Stack','<span class="mono">'+esc(c.stack||'-')+'</span>']]:[])])})()+
 
-T('Systeem',[['Firmware','v'+esc(d.version)],['Hostname',esc(d.hostname)],['Uptime',dur(d.uptime)],['Laatste reset',esc(d.reset_reason)],['Chip ID',d.chip_id],['CPU',d.cpu_mhz+' MHz'],['Core / SDK',esc(d.core)+' / '+esc(d.sdk).split('(')[0]],['Langste loop (10 s)',n(d.max_loop_us/1000,1)+' ms']])+
+T('Systeem',[['Firmware','v'+esc(d.version)+(d.latest_ha&&vcmp(d.latest_ha,d.version)>0?' <a href="/update" style="color:var(--bad)">→ v'+esc(d.latest_ha)+' beschikbaar</a>':'')],['Hostname',esc(d.hostname)],['Uptime',dur(d.uptime)],['Laatste reset',esc(d.reset_reason)],['Chip ID',d.chip_id],['CPU',d.cpu_mhz+' MHz'],['Core / SDK',esc(d.core)+' / '+esc(d.sdk).split('(')[0]],['Langste loop (10 s)',n(d.max_loop_us/1000,1)+' ms']])+
 T('Geheugen',[['Vrij heap',bytes(d.heap_free)],['Grootste blok',bytes(d.heap_max_block)],['Fragmentatie',d.heap_frag+' %'],['Flash',bytes(d.flash_size)+(d.flash_config&&d.flash_config!=d.flash_size?' <span style="color:var(--bad)">(build: '+bytes(d.flash_config)+'!)</span>':'')],['Sketch',bytes(d.sketch_size)],['Vrij voor OTA',bytes(d.sketch_free)],['Bestandssysteem',bytes(d.fs_used)+' / '+bytes(d.fs_total)]])+
 T('WiFi',[['SSID',esc(d.ssid)],['Signaal',d.rssi+' dBm ('+q+')'],['Kanaal',d.channel],['IP',d.ip],['Gateway',d.gateway],['DNS',d.dns],['MAC',d.mac],['BSSID',d.bssid],['Reconnects',d.wifi_reconnects]])+
 T('MQTT',[['Status','<span class="dot '+(d.mqtt_connected?'ok':'bad')+'"></span>'+(d.mqtt_connected?'verbonden':'niet verbonden (rc='+d.mqtt_state+')')],['Broker',esc(d.mqtt_host)+':'+esc(d.mqtt_port)],['Root topic','<span class="mono">'+esc(d.mqtt_topic)+'</span>'],['Interval',d.interval/1000+' s'],['Laatste publicatie',age(d.last_publish_age)+' ('+d.last_publish_count+' topics)'],['Berichten verstuurd',d.mqtt_publishes],['Mislukt',d.mqtt_failures],['Verbindingen',d.mqtt_reconnects],['HA discovery',d.ha_discovery?'aan':'uit']])+
@@ -159,11 +159,13 @@ load()}
 function vcmp(a,b){a=a.split('.').map(Number);b=b.split('.').map(Number);for(let i=0;i<3;i++){const d=(a[i]||0)-(b[i]||0);if(d)return d}return 0}
 function vUpdate(){
 app.innerHTML=`<div class="card"><h2>Firmware</h2><div id="us">Laden...</div><div id="gh"></div>
-<p class="mut">De versiecheck doet je browser rechtstreeks bij GitHub; de ESP zelf maakt geen verbinding met internet.</p></div>
+<div id="ha"></div>
+<p class="mut">De versiecheck doet je browser rechtstreeks bij GitHub, of Home Assistant via MQTT; de ESP zelf maakt geen verbinding met internet.</p></div>
 <div class="card"><h2>Update via .bin bestand</h2><input type="file" id="bf" accept=".bin"><div class="actions"><button id="bb">Upload en installeer</button></div><div class="bar" style="margin-top:10px"><div id="bp"></div></div><div id="bm"></div>
 <p class="mut">Arduino IDE: Sketch &rarr; Export Compiled Binary. PlatformIO: .pio/build/d1_mini/firmware.bin</p></div>`;
 api('/update/check').then(d=>{
 $('#us').innerHTML=`<div class="msg">Huidige versie: <b>v${esc(d.current)}</b></div>`;
+if(d.latest_ha){const nh=vcmp(d.latest_ha,d.current)>0;$('#ha').innerHTML=`<div class="msg ${nh?'bad':'ok'}">Volgens Home Assistant: ${nh?'nieuwe versie <b>v'+esc(d.latest_ha)+'</b>':'up-to-date (v'+esc(d.latest_ha)+')'}</div>`}
 fetch('https://api.github.com/repos/'+d.repo+'/releases/latest').then(r=>r.ok?r.json():Promise.reject()).then(g=>{
 const v=String(g.tag_name||'').replace(/^v/i,''),nw=vcmp(v,d.current)>0,bin=(g.assets||[]).find(a=>/\.bin$/i.test(a.name));
 $('#gh').innerHTML=`<div class="msg ${nw?'bad':'ok'}">${nw?'Nieuwe versie beschikbaar: <b>v'+esc(v)+'</b>':'Up-to-date (laatste release: v'+esc(v)+')'}</div>`+

@@ -23,6 +23,9 @@
 #define GITHUB_USER         "wpbezemer"
 #define GITHUB_REPO         "esp8266_p1meter"
 
+// * Home Assistant discovery prefix (standaard "homeassistant") — voor de firmware update entiteit
+#define HA_DISCOVERY_PREFIX "homeassistant"
+
 // * MQTT root topic
 char MQTT_ROOT_TOPIC[32] = "homeassistant/sensor/p1meter";
 

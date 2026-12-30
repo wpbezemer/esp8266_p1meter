@@ -166,6 +166,11 @@ PubSubClient mqtt_client(espClient);
 // zodat de P1 sensors in HA op "niet beschikbaar" gaan.
 char statusTopic[48];
 
+// Firmware update melding via Home Assistant: HA vraagt GitHub naar de nieuwste versie en
+// zet die (retained) op {root}/firmware/latest. De ESP zelf maakt geen HTTPS verbinding.
+char firmwareLatestTopic[56];
+char LATEST_HA_VERSION[16] = "";   // nieuwste versie volgens Home Assistant ("" = onbekend)
+
 // * Initiate API settings
 AsyncWebServer httpRestServer(HTTP_REST_PORT);
 
@@ -433,6 +438,7 @@ void handleApiInfo(AsyncWebServerRequest *request) {
     resp->printf_P(PSTR(",\"ha_discovery\":%s"), HA_DISCOVERY ? "true" : "false");
     resp->print(F(",\"dsmr_version\":")); printJsonString(*resp, DSRMVERSION);
     resp->print(F(",\"meter_time\":"));   printJsonString(*resp, DSRMTIMESTAMP);
+    resp->print(F(",\"latest_ha\":"));    printJsonString(*resp, LATEST_HA_VERSION);
     resp->print(F(",\"meter_id\":"));     printJsonString(*resp, EQUIPMENTID);
     resp->print(F(",\"gas_id\":"));       printJsonString(*resp, GASEQUIPMENTID);
     resp->print('}');
@@ -653,7 +659,9 @@ void handleUpdateUploadDone(AsyncWebServerRequest *request) {
 
 // GET /update/check - huidige versie (de versiecheck tegen GitHub doet de browser zelf)
 void handleUpdateCheck(AsyncWebServerRequest *request) {
-    String json = F("{\"success\":true,\"current\":\"" APPVERSION "\",\"repo\":\"" GITHUB_USER "/" GITHUB_REPO "\",\"free_heap\":");
+    String json = F("{\"success\":true,\"current\":\"" APPVERSION "\",\"repo\":\"" GITHUB_USER "/" GITHUB_REPO "\",\"latest_ha\":\"");
+    json += LATEST_HA_VERSION;
+    json += F("\",\"free_heap\":");
     json += ESP.getFreeHeap();
     json += '}';
     request->send(200, "application/json", json);
@@ -735,6 +743,45 @@ void sendHomeAssistantConfig(const __FlashStringHelper *sensorname, const __Flas
     yield();
 }
 
+// HA "update" entiteit: installed = APPVERSION, latest = wat HA op {root}/firmware/latest zet
+void sendFirmwareUpdateConfig(bool on) {
+    char t[96];
+    snprintf(t, sizeof(t), "%s/update/p1meter/firmware/config", HA_DISCOVERY_PREFIX);
+    if (!on) { mqtt_client.publish(t, "", true); return; }
+    JsonDocument doc;
+    doc[F("name")]                 = F("Firmware");
+    doc[F("unique_id")]            = F("p1_firmware");
+    doc[F("device_class")]         = F("firmware");
+    doc[F("entity_category")]      = F("diagnostic");
+    doc[F("state_topic")]          = String(MQTT_ROOT_TOPIC) + F("/firmware/state");
+    doc[F("latest_version_topic")] = firmwareLatestTopic;
+    doc[F("title")]                = F("P1 meter firmware");
+    doc[F("release_url")]          = F("https://github.com/" GITHUB_USER "/" GITHUB_REPO "/releases/latest");
+    JsonObject dev = doc[F("device")].to<JsonObject>();
+    dev[F("identifiers")][0] = F("p1meter1337");
+    dev[F("name")]           = F("P1 Meter");
+    dev[F("sw_version")]     = F(APPVERSION);
+    String js;
+    serializeJson(doc, js);
+    mqtt_client.publish(t, js.c_str(), true);
+}
+
+// Binnenkomende MQTT berichten: alleen {root}/firmware/latest
+void mqttCallback(char *topic, byte *payload, unsigned int length) {
+    if (strcmp(topic, firmwareLatestTopic) != 0) return;
+    char v[16];
+    unsigned int n = 0;
+    for (unsigned int i = 0; i < length && n < sizeof(v) - 1; i++) {
+        char c = (char)payload[i];
+        if (n == 0 && (c == 'v' || c == 'V')) continue;           // "v2.9.0" → "2.9.0"
+        if (isdigit((unsigned char)c) || c == '.') v[n++] = c;
+        else break;
+    }
+    v[n] = '\0';
+    strlcpy(LATEST_HA_VERSION, v, sizeof(LATEST_HA_VERSION));
+    DEBUG_PRINTF("Nieuwste versie volgens HA: %s\n", LATEST_HA_VERSION);
+}
+
 void haDiscovery(const String& setHomeAssistant) {
     sendHomeAssistantConfig(F("L1 instant power usage"),       F("l1_instant_power_usage"),    F("power"),       setHomeAssistant, false);
     sendHomeAssistantConfig(F("L1 Instant Power Current"),     F("l1_instant_power_current"),  F("current"),     setHomeAssistant, false);
@@ -769,6 +816,8 @@ void haDiscovery(const String& setHomeAssistant) {
     sendHomeAssistantConfig(F("Crash Count"),                  F("crash_count"),               F("other"),       setHomeAssistant, true);
     sendHomeAssistantConfig(F("Safe Mode"),                    F("safe_mode"),                 F("other"),       setHomeAssistant, true);
     sendHomeAssistantConfig(F("IP Address"),                   F("ip_address"),                F("ipaddress"),   setHomeAssistant, false);
+
+    sendFirmwareUpdateConfig(setHomeAssistant == "on");
 
     // v2.7 had "Update Available" en "Latest Version" sensors: retained config en state opruimen
     static const char* const oldSensors[] = {"update_available", "latest_version"};
@@ -811,6 +860,8 @@ void publishDiagnostics() {
     mqtt_client.publish(t, v, true);
     snprintf(t, sizeof(t), "%s/safe_mode/state", MQTT_ROOT_TOPIC);
     mqtt_client.publish(t, safeMode ? "ON" : "OFF", true);
+    snprintf(t, sizeof(t), "%s/firmware/state", MQTT_ROOT_TOPIC);
+    mqtt_client.publish(t, APPVERSION, true);
 
     // Crash details (ook als attributen van de "Reset Reason" sensor in HA)
     String js = "{";
@@ -843,6 +894,7 @@ bool mqtt_reconnect() {
         DEBUG_PRINTLN(F("MQTT connected!"));
         stats.mqttReconnects++;
         mqtt_client.publish(statusTopic, safeMode ? "offline" : "online", true);
+        mqtt_client.subscribe(firmwareLatestTopic);   // retained: komt direct binnen
         publishDiagnostics();
         return true;
     } else {
@@ -1398,6 +1450,8 @@ void setup() {
     DEBUG_PRINTF("MQTT connecting to: %s:%s\n", MQTT_HOST, MQTT_PORT);
     mqtt_client.setServer(MQTT_HOST, atoi(MQTT_PORT));
     snprintf(statusTopic, sizeof(statusTopic), "%s/status", MQTT_ROOT_TOPIC);
+    snprintf(firmwareLatestTopic, sizeof(firmwareLatestTopic), "%s/firmware/latest", MQTT_ROOT_TOPIC);
+    mqtt_client.setCallback(mqttCallback);
     mqtt_client.setBufferSize(1024);   // grootste HA discovery bericht is ~675 bytes
     // Kortere timeouts: een onbereikbare broker mag de P1 uitlezing niet lang blokkeren
     mqtt_client.setSocketTimeout(5);

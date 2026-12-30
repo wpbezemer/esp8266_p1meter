@@ -691,6 +691,61 @@ Upload een lokaal gecompileerd of gedownload `.bin` bestand. Exporteer dit vanui
 
 ---
 
+## Update melding in Home Assistant
+
+De ESP8266 heeft te weinig geheugen voor een HTTPS verbinding met GitHub. Daarom doet Home Assistant de versiecheck en geeft het resultaat via MQTT door. De P1 meter verschijnt dan in HA onder **Instellingen → Updates** zodra er een nieuwe versie is, met een link naar de release. Ook `/update` en `/info` laten de versie zien die HA doorgaf.
+
+Hoe het werkt:
+- De ESP meldt een **update entiteit** "P1 Meter Firmware" aan (HA discovery moet aan staan) en publiceert zijn eigen versie op `{root}/firmware/state`.
+- Home Assistant vraagt elke 6 uur bij GitHub de nieuwste release op en zet die versie (retained) op `{root}/firmware/latest`.
+- Installeren gaat zoals altijd via `/update` op de P1 meter: downloaden en uploaden.
+
+Zet dit in `configuration.yaml` (pas het topic aan als je een ander root topic gebruikt) en herstart Home Assistant:
+
+```yaml
+rest:
+  - resource: https://api.github.com/repos/wpbezemer/esp8266_p1meter/releases/latest
+    scan_interval: 21600   # elke 6 uur
+    sensor:
+      - name: P1 meter nieuwste firmware
+        unique_id: p1meter_nieuwste_firmware
+        value_template: "{{ value_json.tag_name | replace('v', '') }}"
+
+automation:
+  - alias: "P1 meter: nieuwste firmware versie naar MQTT"
+    trigger:
+      - platform: state
+        entity_id: sensor.p1_meter_nieuwste_firmware
+      - platform: homeassistant
+        event: start
+    condition:
+      - condition: template
+        value_template: "{{ states('sensor.p1_meter_nieuwste_firmware') not in ['unknown', 'unavailable', ''] }}"
+    action:
+      - service: mqtt.publish
+        data:
+          topic: homeassistant/sensor/p1meter/firmware/latest
+          payload: "{{ states('sensor.p1_meter_nieuwste_firmware') }}"
+          retain: true
+```
+
+Een melding op je telefoon bij een nieuwe versie (optioneel):
+
+```yaml
+automation:
+  - alias: "P1 meter: firmware update beschikbaar"
+    trigger:
+      - platform: state
+        entity_id: update.p1_meter_firmware
+        to: "on"
+    action:
+      - service: notify.notify
+        data:
+          message: "Nieuwe P1 meter firmware: v{{ state_attr('update.p1_meter_firmware', 'latest_version') }}. Installeer via http://p1meter.local/update"
+```
+
+> Controleer de entity-namen onder *Instellingen → Apparaten → P1 Meter*. Met een ESP32-C3 kan de ESP de check later zelf doen en met één klik installeren; voor de ESP8266 is dit de manier.
+
 ## Een release maken
 
 De GitHub Action `.github/workflows/firmware.yml` compileert de firmware bij elke push en pull request (compileerfouten zie je direct op GitHub). Een release gaat zo:
