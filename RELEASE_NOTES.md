@@ -6,6 +6,10 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 - **minor** (2.8 → 2.9): nieuwe functie
 - **major** (2 → 3): niet compatibel met de vorige versie (bijv. andere instellingen of MQTT topics)
 
+## 2.9.1
+
+- Update-balk bovenaan elke pagina als er een nieuwere firmware is (volgens Home Assistant, of anders via de browser bij GitHub, 6 uur onthouden)
+
 ## 2.9.0
 
 - Firmware update melding in Home Assistant: update entiteit "P1 Meter Firmware" (onder Instellingen → Updates). Home Assistant doet de versiecheck bij GitHub en zet de nieuwste versie op `{root}/firmware/latest`; de ESP zelf maakt geen HTTPS verbinding. YAML voorbeeld in de README.

@@ -53,6 +53,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 </style></head><body>
 <header><div class="hw"><div class="brand">P1 Meter <small id="ver"></small></div>
 <nav><a href="/" data-v="dash">Dashboard</a><a href="/info" data-v="info">Info</a><a href="/settings" data-v="settings">Instellingen</a><a href="/files" data-v="files">Bestanden</a><a href="/update" data-v="update">Update</a></nav></div></header>
+<div id="upd" class="hide" style="background:var(--acc);color:#fff;text-align:center;padding:8px 16px;font-weight:500">Nieuwe firmware <span id="updv"></span> beschikbaar. <a href="/update" style="color:#fff">Bekijk en installeer</a></div>
 <div id="safe" class="hide" style="background:var(--bad);color:#fff;text-align:center;padding:8px 16px;font-weight:500">Veilige modus — na herhaalde crashes staan P1 uitlezing en MQTT data uit. <a href="/info" style="color:#fff">Details</a></div>
 <main id="app"></main>
 <script>
@@ -182,5 +183,12 @@ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.getAttri
 document.querySelector('nav').onclick=e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();history.pushState(0,'',a.getAttribute('href'));route()};
 window.onpopstate=route;
 api('/version').then(v=>$('#ver').textContent='v'+v).catch(()=>{});
+// Update-balk: eerst wat Home Assistant via MQTT doorgaf, anders de browser zelf bij GitHub (6 uur onthouden)
+function updBanner(){api('/update/check').then(d=>{const show=v=>{if(v&&vcmp(v,d.current)>0){$('#updv').textContent='v'+v;$('#upd').classList.remove('hide')}};
+if(d.latest_ha){show(d.latest_ha);return}
+let c=null;try{c=JSON.parse(localStorage.getItem('p1gh')||'null')}catch(e){}
+if(c&&Date.now()-c.t<216e5){show(c.v);return}
+fetch('https://api.github.com/repos/'+d.repo+'/releases/latest').then(r=>r.ok?r.json():Promise.reject()).then(g=>{const v=String(g.tag_name||'').replace(/^v/i,'');try{localStorage.setItem('p1gh',JSON.stringify({t:Date.now(),v}))}catch(e){}show(v)}).catch(()=>{})}).catch(()=>{})}
+updBanner();
 route();
 </script></body></html>)rawliteral";
