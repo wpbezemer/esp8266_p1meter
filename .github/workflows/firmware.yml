@@ -1,0 +1,134 @@
+# Bouwt de firmware bij elke push en pull request (vangt compileerfouten af).
+# Bij een tag vX.Y.Z: GitHub release met firmware.bin + firmware.elf en de
+# installatiepagina (ESP Web Tools) op GitHub Pages bijwerken.
+name: Firmware
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CORE_URL: https://arduino.esp8266.com/stable/package_esp8266com_index.json
+  CORE_VERSION: "3.1.2"
+  # D1 mini, 4 MB flash met 2 MB bestandssysteem (zelfde indeling als in de README)
+  FQBN: esp8266:esp8266:d1_mini:eesz=4M2M
+  SKETCH: esp8266_p1meter
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versie uit settings.h
+        id: version
+        run: |
+          v=$(sed -n 's/^#define APPVERSION "\([^"]*\)".*/\1/p' "$SKETCH/settings.h")
+          echo "Firmware versie: $v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF#refs/tags/v}"
+            if [[ "$tag" != "$v" ]]; then
+              echo "::error::Tag v$tag komt niet overeen met APPVERSION $v in settings.h"
+              exit 1
+            fi
+          fi
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: ESP8266 core en libraries installeren
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls "$CORE_URL"
+          arduino-cli core update-index
+          arduino-cli core install "esp8266:esp8266@$CORE_VERSION"
+          arduino-cli lib update-index
+          arduino-cli lib install "WiFiManager@2.0.17" "PubSubClient@2.8" "ArduinoJson@7.2.1"
+          arduino-cli lib install "ESP Async WebServer" "ESPAsyncTCP"
+          echo "Geïnstalleerde libraries:"
+          arduino-cli lib list
+
+      - name: Compileren
+        run: |
+          arduino-cli compile --fqbn "$FQBN" --warnings default \
+            --output-dir build "$SKETCH" 2>&1 | tee compile.log
+          test -f "build/$SKETCH.ino.bin"
+          cp "build/$SKETCH.ino.bin" firmware.bin
+          cp "build/$SKETCH.ino.elf" firmware.elf
+          ls -l firmware.bin firmware.elf
+
+      - name: Geen secrets in de build
+        run: |
+          if [ -f "$SKETCH/secrets.h" ]; then echo "::error::secrets.h hoort niet in de repo"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ steps.version.outputs.version }}
+          path: |
+            firmware.bin
+            firmware.elf
+            compile.log
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-${{ needs.build.outputs.version }}
+      - name: Release notes voor deze versie
+        run: |
+          v="${{ needs.build.outputs.version }}"
+          awk -v v="$v" '$0 ~ "^## "v"$" {on=1; next} /^## / && on {exit} on' RELEASE_NOTES.md > notes.md
+          printf '\n---\nInstalleren via de browser: https://%s.github.io/%s/\n\n`firmware.elf` is voor het decoderen van crash-adressen (ESP Exception Decoder).\n' \
+            "${GITHUB_REPOSITORY_OWNER}" "${GITHUB_REPOSITORY#*/}" >> notes.md
+          cat notes.md
+      - name: GitHub release maken
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" firmware.bin firmware.elf \
+            --title "$GITHUB_REF_NAME" --notes-file notes.md
+
+  pages:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, release]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-${{ needs.build.outputs.version }}
+      - name: Installatiepagina samenstellen
+        run: |
+          v="${{ needs.build.outputs.version }}"
+          mkdir -p site
+          cp installer/index.html site/index.html
+          cp firmware.bin site/firmware.bin
+          sed "s/__VERSION__/$v/g" installer/manifest.json > site/manifest.json
+          sed -i "s/__VERSION__/$v/g" site/index.html
+          ls -l site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tedzor P1 meter installeren</title>
+<meta name="description" content="Installeer de tedzor P1 meter firmware op een Wemos D1 mini, rechtstreeks vanuit de browser.">
+<script type="module" src="https://unpkg.com/esp-web-tools@10.0.1/dist/web/install-button.js?module"></script>
+<style>
+:root{
+  --bg:#eef0ec; --fg:#1b2420; --mut:#5b6862; --line:#cfd5cf; --card:#f8f9f6;
+  --acc:#0f6b4f; --acc-fg:#ffffff; --warn:#9a6a00;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#121614; --fg:#e4e9e5; --mut:#93a29a; --line:#2a332e; --card:#181d1a; --acc:#3fbf8f; --acc-fg:#0b1310; --warn:#e3b341; color-scheme:dark}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:40px 16px 60px}
+h1{font-size:30px;line-height:1.15;margin:0 0 6px}
+.ver{font:500 13px ui-monospace,Menlo,monospace;color:var(--mut)}
+p{margin:0 0 14px}
+.lead{color:var(--mut);margin:14px 0 28px}
+.install{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin:0 0 28px}
+esp-web-install-button button,.btn{display:inline-block;background:var(--acc);color:var(--acc-fg);border:0;border-radius:8px;padding:12px 22px;font:600 16px system-ui,sans-serif;cursor:pointer;text-decoration:none}
+.unsupported,.not-allowed{color:var(--warn);font-weight:500}
+h2{font-size:19px;margin:30px 0 10px}
+ol{padding-left:22px;margin:0}
+li{margin:0 0 10px}
+code{font:14px ui-monospace,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.note{border-left:4px solid var(--warn);background:var(--card);padding:12px 14px;border-radius:0 8px 8px 0;margin:18px 0}
+footer{margin-top:40px;color:var(--mut);font-size:14px}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+  <h1>tedzor P1 meter</h1>
+  <div class="ver">firmware v__VERSION__ · ESP8266 · Wemos D1 mini</div>
+  <p class="lead">Installeer de firmware rechtstreeks vanuit je browser. Je hebt geen Arduino IDE nodig: alleen een D1 mini (4 MB), een USB-kabel en Chrome of Edge op een computer.</p>
+
+  <div class="install">
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate">Installeren op D1 mini</button>
+      <span slot="unsupported" class="unsupported">Je browser ondersteunt dit niet. Gebruik Chrome of Edge op een computer (niet op een telefoon).</span>
+      <span slot="not-allowed" class="not-allowed">Open deze pagina via https om te kunnen installeren.</span>
+    </esp-web-install-button>
+  </div>
+
+  <h2>Zo werkt het</h2>
+  <ol>
+    <li>Sluit de D1 mini met USB aan op je computer. <b>De P1 kabel nog niet aansluiten.</b></li>
+    <li>Klik op <b>Installeren op D1 mini</b> en kies de seriële poort (meestal "USB-SERIAL CH340").</li>
+    <li>Bij een nieuwe installatie: kies <b>wissen</b>. Bij een update via USB: niet wissen, dan blijven WiFi en MQTT instellingen bewaard.</li>
+    <li>Wacht tot de installatie klaar is (ongeveer een minuut).</li>
+    <li><b>Haal de USB-kabel er even uit</b> en sluit hem weer aan, of sluit de D1 mini aan op de meter. Zie de opmerking hieronder.</li>
+    <li>Verbind met je telefoon met het WiFi netwerk <code>ESP…</code> (of <code>P1meter-…</code>). Vul je WiFi en MQTT gegevens in en sla op.</li>
+    <li>Open daarna <code>http://p1meter.local/</code> of het IP-adres van de ESP voor het dashboard.</li>
+  </ol>
+
+  <div class="note"><b>Na installeren via USB één keer de stroom eraf.</b> De ESP8266 onthoudt na een USB-installatie de "flash-modus". Zonder stroomonderbreking blijft de eerste herstart op afstand (na een update of <code>/restart</code>) hangen. Daarna zijn alle updates via <code>/update</code> veilig.</div>
+
+  <h2>Updates</h2>
+  <p>Staat de firmware er eenmaal op, dan update je via de pagina <code>/update</code> op de P1 meter zelf. Die laat zien of er een nieuwere versie is en waar je de <code>firmware.bin</code> downloadt.</p>
+
+  <footer>
+    <a href="https://github.com/wpbezemer/esp8266_p1meter">github.com/wpbezemer/esp8266_p1meter</a> ·
+    <a href="https://github.com/wpbezemer/esp8266_p1meter/blob/master/RELEASE_NOTES.md">release notes</a> ·
+    <a href="https://github.com/wpbezemer/esp8266_p1meter/tree/master/hardware">PCB</a>
+  </footer>
+</main>
+</body>
+</html>

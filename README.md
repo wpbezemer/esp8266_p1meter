@@ -115,6 +115,10 @@ Gebruik een **10kΩ pull-up weerstand** tussen 3.3V en de DATA (RXD) pin van de 
 
 ## Installatie
 
+### Via de browser (aanbevolen)
+
+Open **https://wpbezemer.github.io/esp8266_p1meter/** in Chrome of Edge op een computer, sluit de D1 mini met USB aan en klik op **Installeren**. Geen Arduino IDE of libraries nodig. Daarna één keer de stroom eraf en verbinden met het setup netwerk `ESP…` om WiFi en MQTT in te vullen.
+
 ### Arduino IDE
 
 1. Installeer de **ESP8266 board package** via **Tools → Board → Board Manager** — zoek op `esp8266`
@@ -686,6 +690,18 @@ Upload een lokaal gecompileerd of gedownload `.bin` bestand. Exporteer dit vanui
 > Sinds v2.8.0 zijn de automatische versiecheck op de ESP, auto-update, de "download van GitHub" knop en de MQTT/HA sensors `update_available` en `latest_version` verwijderd. Bij de eerste MQTT verbinding ruimt v2.8.0 de oude retained berichten van die twee sensors op. `version.json` wordt alleen nog gebruikt door apparaten die v2.7 of ouder draaien.
 
 ---
+
+## Een release maken
+
+De GitHub Action `.github/workflows/firmware.yml` compileert de firmware bij elke push en pull request (compileerfouten zie je direct op GitHub). Een release gaat zo:
+
+1. Verhoog `APPVERSION` in `esp8266_p1meter/settings.h` en voeg een kopje `## X.Y.Z` toe aan `RELEASE_NOTES.md`.
+2. Merge naar `master` en maak een tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. De Action controleert dat de tag gelijk is aan `APPVERSION`, maakt de GitHub release met `firmware.bin` en `firmware.elf`, en werkt de installatiepagina bij.
+
+Eenmalig nodig: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
+De release-build bevat nooit `secrets.h` (die staat niet in git).
 
 ## Debug modus
 
