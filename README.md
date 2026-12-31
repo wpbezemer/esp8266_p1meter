@@ -144,6 +144,16 @@ Open **https://wpbezemer.github.io/esp8266_p1meter/** in Chrome of Edge op een c
 
 > **Na flashen via USB: haal de stroom er één keer helemaal af** (USB en P1-kabel los) voordat je de ESP aan de meter hangt. De ESP8266 onthoudt na een USB-flash de "flash-modus"; de eerste software-herstart (bijvoorbeeld na een update via `/update` of `/restart`) blijft dan hangen tot er een echte stroomonderbreking komt. Na één keer stroomloos zijn alle updates en herstarts op afstand veilig.
 
+### ESP32-C3 (LOLIN C3 mini)
+
+Dezelfde firmware draait ook op een ESP32-C3. Voordelen: veel meer geheugen (~280 KB vrij in plaats van ~27 KB) en de P1 data op een eigen pin, zodat de USB poort vrij blijft voor flashen en debug, ook met de P1 kabel aangesloten.
+
+- **Via de browser:** de installatiepagina herkent zelf dat er een ESP32-C3 is aangesloten.
+- **Updates:** via `/update`; de pagina kiest automatisch `firmware-esp32c3.bin` uit de release.
+- **Arduino IDE:** board *ESP32C3 Dev Module*, *USB CDC On Boot: Enabled*, *Partition Scheme: Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)*. Libraries: dezelfde als voor de ESP8266, maar **AsyncTCP** (ESP32Async) in plaats van ESPAsyncTCP.
+- **P1 data pin:** `P1_RX_PIN` in `variables.h`, standaard GPIO20 (de plek van RX, gelijk aan RX op de D1 mini).
+- **Eerste keer flashen lukt niet?** Houd de BOOT knop ingedrukt terwijl je de USB kabel insteekt, en probeer opnieuw.
+
 ## Eerste configuratie
 
 Na het flashen start de ESP als WiFi Access Point:

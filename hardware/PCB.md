@@ -43,6 +43,10 @@ Eenvoudig draagbord voor een Wemos D1 mini. Gevoed uit de P1 poort van de meter,
 | R1 | Weerstand | 10 kΩ | Pull-up datalijn naar 3,3 V |
 | — | 2× vrouwelijke header | 1×8, 2,54 mm | Optioneel: D1 mini insteekbaar |
 
+## ESP32-C3 (LOLIN C3 mini)
+
+De LOLIN C3 mini heeft hetzelfde formaat en dezelfde pinvolgorde als de D1 mini, met 5V, GND en 3V3 op dezelfde plek. De P1 data gaat naar de plek van **RX**; dat is op de C3 mini GPIO20 (`P1_RX_PIN` in de firmware). **Controleer dit met de pinout van je bordje voordat je de PCB bestelt.**
+
 ## Waarom zo
 
 - **Voeding uit de meter.** DSMR 5 levert 5 V, max 250 mA. De ESP8266 gebruikt gemiddeld ~70–80 mA, maar heeft bij zenden pieken van 300–400 mA (enkele ms). C1 levert die pieken, zodat de meter ze niet hoeft te leveren. Zonder buffer zakt de spanning in, en krijg je resets die op crashes lijken.
