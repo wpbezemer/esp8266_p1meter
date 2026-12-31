@@ -48,7 +48,8 @@ jobs:
             aws: latest
             core: esp32:esp32
             core_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
-            fqbn: esp32:esp32:lolin_c3_mini
+            # 2x 1,9 MB app (OTA) + 190 KB LittleFS; de standaard 1,25 MB app is te klein
+            fqbn: esp32:esp32:lolin_c3_mini:PartitionScheme=min_spiffs
             tcp: https://github.com/ESP32Async/AsyncTCP.git
     outputs:
       version: ${{ steps.version.outputs.version }}
