@@ -95,4 +95,8 @@ struct MetricField {
         const long* longValue;      // Value
         const char* stringValue;    // Value
     };
+    // Constructors: { "naam", &LONG_VARIABELE } of { "naam", STRING_VARIABELE }.
+    // (Gemengde designated initializers worden door nieuwere compilers geweigerd.)
+    constexpr MetricField(const char* n, const long* v) : name(n), type(TYPE_LONG), longValue(v) {}
+    constexpr MetricField(const char* n, const char* v) : name(n), type(TYPE_STRING), stringValue(v) {}
 };
