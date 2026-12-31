@@ -48,8 +48,9 @@ jobs:
             aws: latest
             core: esp32:esp32
             core_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+            # ESP32C3 Dev Module (zelfde chip als de LOLIN C3 mini), USB CDC voor debug,
             # 2x 1,9 MB app (OTA) + 190 KB LittleFS; de standaard 1,25 MB app is te klein
-            fqbn: esp32:esp32:lolin_c3_mini:PartitionScheme=min_spiffs
+            fqbn: esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs
             tcp: https://github.com/ESP32Async/AsyncTCP.git
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -90,6 +91,12 @@ jobs:
           arduino-cli lib install --git-url "${{ matrix.tcp }}"
           echo "Cores:"; arduino-cli core list
           echo "Libraries:"; arduino-cli lib list
+
+      - name: Board opties (log)
+        if: matrix.target != 'esp8266'
+        run: arduino-cli board details -b "${FQBN_BASE}" | sed -n '/Option:/,$p' | head -120
+        env:
+          FQBN_BASE: esp32:esp32:esp32c3
 
       - name: Compileren
         run: |
