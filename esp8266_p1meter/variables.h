@@ -23,6 +23,11 @@
 #define GITHUB_USER         "wpbezemer"
 #define GITHUB_REPO         "esp8266_p1meter"
 
+// * ESP32-C3: GPIO waarop de P1 data binnenkomt. Op de LOLIN C3 mini zit GPIO20 op de
+//   plek van "RX" (zelfde plek als RX op de D1 mini), zodat hetzelfde PCB werkt.
+//   Controleer dit met de pinout van je bordje. Op de ESP8266 is dit altijd RX (GPIO3).
+#define P1_RX_PIN 20
+
 // * DSMR netwerkpoort: geeft de ruwe telegrammen door aan bijv. de DSMR integratie van
 //   Home Assistant (verbinding: netwerk, host = IP van de P1 meter, poort hieronder).
 //   Aan/uit via /settings. Max. 2 gelijktijdige verbindingen.

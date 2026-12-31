@@ -1,21 +1,32 @@
+// tedzor P1 meter — firmware voor ESP8266 (D1 mini / NodeMCU) en ESP32-C3 (LOLIN C3 mini)
 #include <FS.h>
 #include <EEPROM.h>
 #include <DNSServer.h>
-#include <ESP8266WiFi.h>
+#if defined(ESP8266)
+  #include <ESP8266WiFi.h>
+  #include <ESP8266mDNS.h>
+  #include <Updater.h>
+#else
+  #include <WiFi.h>
+  #include <ESPmDNS.h>
+  #include <Update.h>
+#endif
 #include <Ticker.h>
 #include <WiFiManager.h>
-#include <ESP8266mDNS.h>
 #include <WiFiUdp.h>
 #include <ArduinoOTA.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
-#include <Updater.h>
 #include <StreamString.h>
 
 //for reboot api
 #define WEBSERVER_H
-#include <ESPAsyncTCP.h>
+#if defined(ESP8266)
+  #include <ESPAsyncTCP.h>
+#else
+  #include <AsyncTCP.h>
+#endif
 #include <ESPAsyncWebServer.h>
 
 // ESPAsyncWebServer >= 3.11 (ESP32Async) zet HTTP_GET/HTTP_POST in de namespace
@@ -45,6 +56,7 @@
 // * Include settings
 #include "settings.h"
 #include "variables.h"
+#include "platform.h"
 #include "webui.h"
 #include "crashguard.h"
 
@@ -250,12 +262,20 @@ bool sanitizePath(String &path) {
 // * API handlers                   *
 // **********************************
 
+void sendWebUi(AsyncWebServerRequest *request) {
+#if defined(ESP8266)
+    request->send_P(200, "text/html", WEBUI_HTML);
+#else
+    request->send(200, "text/html", WEBUI_HTML);
+#endif
+}
+
 void handleRoot(AsyncWebServerRequest *request) {
     // Browser krijgt het dashboard, scripts (curl/HA) krijgen de oude tekst-response
     if (request->hasHeader("Accept") &&
         request->getHeader("Accept")->value().indexOf("text/html") >= 0) {
         if (!authOK(request)) return;
-        request->send_P(200, "text/html", WEBUI_HTML);
+        sendWebUi(request);
         return;
     }
     request->send(200, "text/plain", "Ok - P1Meter v" APPVERSION);
@@ -263,7 +283,7 @@ void handleRoot(AsyncWebServerRequest *request) {
 
 void handlePage(AsyncWebServerRequest *request) {
     if (!authOK(request)) return;
-    request->send_P(200, "text/html", WEBUI_HTML);
+    sendWebUi(request);
 }
 
 void handleVersion(AsyncWebServerRequest *request) {
@@ -404,26 +424,25 @@ void handleApiLive(AsyncWebServerRequest *request) {
 // GET /api/info — device info en status
 void handleApiInfo(AsyncWebServerRequest *request) {
     if (!authOK(request)) return;
-    FSInfo fsi;
-    bool fsOk = LittleFS.info(fsi);
     const unsigned long now = millis();
     AsyncResponseStream *resp = request->beginResponseStream("application/json");
     resp->print('{');
     resp->print(F("\"version\":\"" APPVERSION "\""));
     resp->print(F(",\"hostname\":\"" HOSTNAME "\""));
     resp->printf_P(PSTR(",\"uptime\":%lu"), (unsigned long)(uptimeMs() / 1000ULL));
-    resp->print(F(",\"reset_reason\":")); printJsonString(*resp, ESP.getResetReason().c_str());
-    resp->printf_P(PSTR(",\"chip_id\":\"%06X\""), ESP.getChipId());
+    resp->print(F(",\"platform\":\"" P1_PLATFORM "\",\"chip\":\"" P1_CHIP_NAME "\""));
+    resp->print(F(",\"reset_reason\":")); printJsonString(*resp, resetReasonText().c_str());
+    resp->printf_P(PSTR(",\"chip_id\":\"%06X\""), (unsigned)chipId());
     resp->printf_P(PSTR(",\"cpu_mhz\":%u"), ESP.getCpuFreqMHz());
     // Wijkt de ingestelde flash grootte (build) af van de echte chip, dan staan WiFi en
     // EEPROM op een andere plek dan verwacht: instellingen lijken dan "gewist".
-    resp->printf_P(PSTR(",\"flash_size\":%u,\"flash_config\":%u"), ESP.getFlashChipRealSize(), ESP.getFlashChipSize());
+    resp->printf_P(PSTR(",\"flash_size\":%u,\"flash_config\":%u"), (unsigned)flashRealSize(), (unsigned)flashBuildSize());
     resp->printf_P(PSTR(",\"sketch_size\":%u,\"sketch_free\":%u"), ESP.getSketchSize(), ESP.getFreeSketchSpace());
     resp->printf_P(PSTR(",\"heap_free\":%u,\"heap_max_block\":%u,\"heap_frag\":%u"),
-        ESP.getFreeHeap(), ESP.getMaxFreeBlockSize(), ESP.getHeapFragmentation());
-    resp->print(F(",\"core\":")); printJsonString(*resp, ESP.getCoreVersion().c_str());
+        (unsigned)ESP.getFreeHeap(), (unsigned)maxFreeBlock(), (unsigned)heapFragment());
+    resp->print(F(",\"core\":")); printJsonString(*resp, coreVersion().c_str());
     resp->print(F(",\"sdk\":"));  printJsonString(*resp, ESP.getSdkVersion());
-    resp->printf_P(PSTR(",\"fs_total\":%u,\"fs_used\":%u"), fsOk ? (unsigned)fsi.totalBytes : 0, fsOk ? (unsigned)fsi.usedBytes : 0);
+    resp->printf_P(PSTR(",\"fs_total\":%u,\"fs_used\":%u"), (unsigned)fsTotal(), (unsigned)fsUsed());
     resp->print(F(",\"ssid\":"));  printJsonString(*resp, WiFi.SSID().c_str());
     resp->print(F(",\"bssid\":\"")); resp->print(WiFi.BSSIDstr()); resp->print('"');
     resp->printf_P(PSTR(",\"rssi\":%d,\"channel\":%d"), WiFi.RSSI(), WiFi.channel());
@@ -549,6 +568,20 @@ void handleApiSettingsPost(AsyncWebServerRequest *request) {
 // * File server (LittleFS)         *
 // **********************************
 
+#if defined(ESP32)
+void listDir(Print &out, const String &dirPath, bool &first) {
+    File root = LittleFS.open(dirPath);
+    if (!root || !root.isDirectory()) return;
+    for (File f = root.openNextFile(); f; f = root.openNextFile()) {
+        String full = f.path();
+        if (f.isDirectory()) { listDir(out, full, first); continue; }
+        if (!first) out.print(',');
+        first = false;
+        out.print(F("{\"name\":")); printJsonString(out, full.c_str());
+        out.printf_P(PSTR(",\"size\":%u}"), (unsigned)f.size());
+    }
+}
+#else
 void listDir(Print &out, const String &dirPath, bool &first) {
     Dir dir = LittleFS.openDir(dirPath);
     while (dir.next()) {
@@ -563,14 +596,12 @@ void listDir(Print &out, const String &dirPath, bool &first) {
         out.printf_P(PSTR(",\"size\":%u}"), (unsigned)dir.fileSize());
     }
 }
+#endif
 
 void handleFsList(AsyncWebServerRequest *request) {
     if (!authOK(request)) return;
-    FSInfo fsi;
-    bool fsOk = LittleFS.info(fsi);
     AsyncResponseStream *resp = request->beginResponseStream("application/json");
-    resp->printf_P(PSTR("{\"total\":%u,\"used\":%u,\"files\":["),
-        fsOk ? (unsigned)fsi.totalBytes : 0, fsOk ? (unsigned)fsi.usedBytes : 0);
+    resp->printf_P(PSTR("{\"total\":%u,\"used\":%u,\"files\":["), (unsigned)fsTotal(), (unsigned)fsUsed());
     bool first = true;
     listDir(*resp, "/", first);
     resp->print(F("]}"));
@@ -648,6 +679,7 @@ void handleUpdateUpload(AsyncWebServerRequest *request, String filename,
         DEBUG_PRINTF("OTA upload start: %s\n", filename.c_str());
         // Een eerder afgebroken upload laat de updater "running" achter (met 4 KB buffer);
         // dan zou elke nieuwe upload mislukken tot een herstart. Eerst opruimen.
+#if defined(ESP8266)
         if (Update.isRunning()) Update.end(false);
         Update.clearError();
         // Verbinding weg midden in de upload (browser dicht, WiFi weg): direct opruimen
@@ -655,7 +687,15 @@ void handleUpdateUpload(AsyncWebServerRequest *request, String filename,
             if (Update.isRunning() && !Update.isFinished()) Update.end(false);
         });
         Update.runAsync(true);
-        if (!Update.begin((ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000)) {
+        const bool begun = Update.begin((ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000);
+#else
+        if (Update.isRunning()) Update.abort();
+        request->onDisconnect([]() {
+            if (Update.isRunning() && !Update.isFinished()) Update.abort();
+        });
+        const bool begun = Update.begin(UPDATE_SIZE_UNKNOWN);
+#endif
+        if (!begun) {
             otaUploadFailed = true;
             return;
         }
@@ -682,7 +722,7 @@ void handleUpdateUploadDone(AsyncWebServerRequest *request) {
 
 // GET /update/check - huidige versie (de versiecheck tegen GitHub doet de browser zelf)
 void handleUpdateCheck(AsyncWebServerRequest *request) {
-    String json = F("{\"success\":true,\"current\":\"" APPVERSION "\",\"repo\":\"" GITHUB_USER "/" GITHUB_REPO "\",\"latest_ha\":\"");
+    String json = F("{\"success\":true,\"current\":\"" APPVERSION "\",\"repo\":\"" GITHUB_USER "/" GITHUB_REPO "\",\"platform\":\"" P1_PLATFORM "\",\"latest_ha\":\"");
     json += LATEST_HA_VERSION;
     json += F("\",\"free_heap\":");
     json += ESP.getFreeHeap();
@@ -1141,8 +1181,12 @@ void dsmrForward(const char *data, int len, bool isStart) {
             if (!isStart) continue;
             dsmrSynced[i] = true;
         }
+#if defined(ESP8266)
         if ((int)c.availableForWrite() < len) { c.stop(); continue; }
         c.write((const uint8_t*)data, len);
+#else
+        if (c.write((const uint8_t*)data, len) != (size_t)len) c.stop();
+#endif
     }
 }
 
@@ -1154,10 +1198,14 @@ void dsmrForward(const char *data, int len, bool isStart) {
 // 0-0:96.13.0 of de storingslog 1-0:99.97.0) wordt in stukken gelezen: die stukken tellen
 // mee voor de CRC maar worden niet uitgelezen. Zo blijft de CRC kloppen.
 void read_p1_hardwareserial() {
-    while (Serial.available()) {
+    while (P1Serial.available()) {
+#if defined(ESP8266)
         ESP.wdtDisable();
-        int len = Serial.readBytesUntil('\n', telegram, P1_MAXLINELENGTH);
+#endif
+        int len = P1Serial.readBytesUntil('\n', telegram, P1_MAXLINELENGTH);
+#if defined(ESP8266)
         ESP.wdtEnable(1);
+#endif
 
         const bool complete   = len < P1_MAXLINELENGTH;   // '\n' gevonden
         const bool partOfLong = lineContinues || !complete;
@@ -1456,14 +1504,24 @@ void setup() {
     crashguardBoot();   // als eerste: crash herkennen en eventueel veilige modus kiezen
     EEPROM.begin(256);   // hoogste gebruikte adres is 173; buffer staat permanent in RAM
     dsmrPortEnabled = (EEPROM.read(EEPROM_ADDR_DSMR_PORT) == 0xA5);
-    Serial.setRxBufferSize(2048);   // ruim 2 s aan P1 data: overleeft een blokkerende MQTT connect
-    Serial.begin(BAUD_RATE, SERIAL_8N1, SERIAL_FULL);
-    Serial.setTimeout(200);   // een regel komt binnen ~10 ms; voorkomt 1 s blokkeren
+    P1Serial.setRxBufferSize(2048);   // ruim 2 s aan P1 data: overleeft een blokkerende MQTT connect
+#if defined(ESP8266)
+    P1Serial.begin(BAUD_RATE, SERIAL_8N1, SERIAL_FULL);
+#else
+    // Eigen UART op P1_RX_PIN, signaal geïnverteerd door de UART zelf; geen TX nodig
+    P1Serial.begin(BAUD_RATE, SERIAL_8N1, P1_RX_PIN, -1, true);
+  #if DEBUG
+    Serial.begin(115200);   // USB: debug uitvoer kan terwijl de P1 kabel aangesloten is
+  #endif
+#endif
+    P1Serial.setTimeout(200);   // een regel komt binnen ~10 ms; voorkomt 1 s blokkeren
     DEBUG_PRINTLN("");
     DEBUG_PRINTLN("P1 Meter firmware v" APPVERSION " - starting up...");
     DEBUG_PRINTLN("Swapping UART0 RX to inverted");
+#if defined(ESP8266)
     Serial.flush();
     USC0(UART0) = USC0(UART0) | BIT(UCRXI);
+#endif
     DEBUG_PRINTLN("Serial port is ready to recieve.");
     pinMode(LED_BUILTIN, OUTPUT);
     ticker.attach(0.6, tick);
@@ -1529,7 +1587,7 @@ void setup() {
     bool wifiOk;
     if (WIFI_AP_PASSWORD[0] != '\0') {
         char apName[24];
-        snprintf(apName, sizeof(apName), "P1meter-%06X", ESP.getChipId());
+        snprintf(apName, sizeof(apName), "P1meter-%06X", (unsigned)chipId());
         wifiOk = wifiManager.autoConnect(apName, WIFI_AP_PASSWORD);
     } else {
         wifiOk = wifiManager.autoConnect();
@@ -1574,9 +1632,11 @@ void setup() {
     mqtt_client.setBufferSize(1024);   // grootste HA discovery bericht is ~675 bytes
     // Kortere timeouts: een onbereikbare broker mag de P1 uitlezing niet lang blokkeren
     mqtt_client.setSocketTimeout(5);
+#if defined(ESP8266)
     espClient.setTimeout(2000);
+#endif
 
-    LittleFS.begin();
+    fsBegin();
     // Oude telegram-dump (v2.7 schreef deze elke cyclus naar flash) opruimen
     if (LittleFS.exists("/latest_telegram.json")) LittleFS.remove("/latest_telegram.json");
 
@@ -1618,7 +1678,9 @@ void loop() {
     if (!safeMode) read_p1_hardwareserial();
 
     ArduinoOTA.handle();
+#if defined(ESP8266)
     MDNS.update();
+#endif
 
     // DSMR netwerkpoort volgens de instelling starten/stoppen (alleen met WiFi)
     if (dsmrPortEnabled && !dsmrServerRunning && WiFi.status() == WL_CONNECTED) dsmrStart();
