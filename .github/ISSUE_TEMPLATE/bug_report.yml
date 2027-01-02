@@ -1,0 +1,76 @@
+name: Bug report / Probleem melden
+description: Something does not work as expected. Nederlands mag ook.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The more details, the faster it can be fixed.
+        Bedankt voor je melding! Je mag gewoon in het Nederlands schrijven.
+
+        **Do not paste passwords or your WiFi name.** The meter ID and gas meter ID in a telegram are not secret, but you may replace them with `XXXX`.
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version
+      description: Shown at the top of every page, e.g. v2.19.0
+      placeholder: v2.19.0
+    validations:
+      required: true
+  - type: dropdown
+    id: board
+    attributes:
+      label: Board
+      options:
+        - ESP8266 (NodeMCU)
+        - ESP8266 (Wemos / LOLIN D1 mini)
+        - ESP32-C3 (LOLIN C3 mini)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: meter
+    attributes:
+      label: Smart meter brand / type and country
+      placeholder: "Landis+Gyr E360, DSMR 5.0, Netherlands"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+  - type: textarea
+    id: telegram
+    attributes:
+      label: Raw telegram (for meter or parsing problems)
+      description: "Info page → **Debug: raw telegram** → Fetch raw telegram. Paste the whole text."
+      render: text
+  - type: textarea
+    id: info
+    attributes:
+      label: Info page
+      description: "Copy the text of the Info page (or the JSON of /api/info). Remove anything you consider private."
+      render: text
+  - type: dropdown
+    id: integration
+    attributes:
+      label: How do you use the data?
+      multiple: true
+      options:
+        - Home Assistant (MQTT discovery)
+        - Home Assistant (DSMR integration)
+        - Home Assistant (HomeWizard integration)
+        - Domoticz
+        - Node-RED / InfluxDB
+        - evcc
+        - Only the web interface
+        - Other

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Live demo
+    url: https://wpbezemer.github.io/esp8266_p1meter/demo/
+    about: Try the web interface in your browser, without hardware.
+  - name: Home Assistant guide
+    url: https://github.com/wpbezemer/esp8266_p1meter/blob/master/docs/home-assistant.md
+    about: Energy dashboard, dynamic prices, evcc and automations.

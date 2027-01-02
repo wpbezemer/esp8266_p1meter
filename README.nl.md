@@ -8,7 +8,12 @@
 
 Software voor de ESP8266 die DSMR5 P1 slimme meter data uitleest en verstuurt naar een MQTT broker — met OTA firmware updates via web en Arduino, WiFi- en MQTT-configuratie via WiFiManager, Home Assistant Auto Discovery, een webinterface en een volledige REST API.
 
-**[→ Installeren vanuit je browser](https://wpbezemer.github.io/esp8266_p1meter/)** · **[→ Live demo](https://wpbezemer.github.io/esp8266_p1meter/demo/)** (de echte webinterface met nepgegevens)
+**[→ Installeren vanuit je browser](https://wpbezemer.github.io/esp8266_p1meter/)** · **[→ Live demo](https://wpbezemer.github.io/esp8266_p1meter/demo/)** (de echte webinterface met nepgegevens) · **[→ Home Assistant handleiding](docs/home-assistant.nl.md)**
+
+<p align="center">
+  <img src="docs/images/dashboard.png" alt="Dashboard: live vermogen per fase" width="49%">
+  <img src="docs/images/history.png" alt="Geschiedenis: vandaag, gisteren, deze maand en 30 dagen" width="49%">
+</p>
 
 ---
 
@@ -24,7 +29,7 @@ Software voor de ESP8266 die DSMR5 P1 slimme meter data uitleest en verstuurt na
 - [Webinterface](#webinterface)
 - [Crash bewaking en veilige modus](#crash-bewaking-en-veilige-modus)
 - [REST API](#rest-api)
-- [Home Assistant Auto Discovery](#home-assistant-auto-discovery)
+- [Home Assistant Auto Discovery](#home-assistant-auto-discovery) · [volledige handleiding](docs/home-assistant.nl.md)
 - [JSON Telegram endpoint](#json-telegram-endpoint)
 - [OTA updates](#ota-updates)
 - [Firmware update via web](#firmware-update-via-web)
@@ -655,6 +660,8 @@ curl http://192.168.1.x/update/check
 ---
 
 ## Home Assistant Auto Discovery
+
+> 📘 **[Home Assistant handleiding](docs/home-assistant.nl.md)**: Energie-dashboard, dynamische prijzen, evcc en automations, stap voor stap.
 
 Wanneer HA Discovery ingeschakeld is, publiceert de ESP automatisch MQTT config-berichten zodat alle sensors direct in Home Assistant verschijnen — zonder handmatige YAML configuratie.
 

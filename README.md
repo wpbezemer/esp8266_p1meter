@@ -8,7 +8,12 @@
 
 Open-source firmware that reads a **DSMR P1 smart meter** (Netherlands, Belgium) with an ESP8266 or ESP32-C3 and sends the data to **MQTT**, **Home Assistant** and other platforms. Fully local: no cloud, no account, no app required. Includes a web interface, browser-based installation, firmware updates over the network, crash monitoring with a safe mode, and a REST API.
 
-**[→ Install from your browser](https://wpbezemer.github.io/esp8266_p1meter/)** (Chrome or Edge, no Arduino IDE needed) · **[→ Live demo](https://wpbezemer.github.io/esp8266_p1meter/demo/)** (the real web interface with simulated data)
+**[→ Install from your browser](https://wpbezemer.github.io/esp8266_p1meter/)** (Chrome or Edge, no Arduino IDE needed) · **[→ Live demo](https://wpbezemer.github.io/esp8266_p1meter/demo/)** (the real web interface with simulated data) · **[→ Home Assistant guide](docs/home-assistant.md)**
+
+<p align="center">
+  <img src="docs/images/dashboard.png" alt="Dashboard: live power per phase" width="49%">
+  <img src="docs/images/history.png" alt="History: today, yesterday, this month and 30 days" width="49%">
+</p>
 
 ---
 
@@ -22,7 +27,7 @@ Open-source firmware that reads a **DSMR P1 smart meter** (Netherlands, Belgium)
 - [First setup](#first-setup)
 - [Web interface](#web-interface)
 - [MQTT topics](#mqtt-topics)
-- [Home Assistant](#home-assistant)
+- [Home Assistant](#home-assistant) · [full guide](docs/home-assistant.md)
 - [DSMR network port](#dsmr-network-port)
 - [JSON topic](#json-topic)
 - [HomeWizard-compatible API](#homewizard-compatible-api)
@@ -189,6 +194,9 @@ Then open `http://<name>.local/` (e.g. `http://p1meter-9f4ac7.local/`) or the IP
 
 The language follows your browser (Dutch or English); switch with the **NL / EN** button. The page is stored in flash and fetches its data from `/api/*`; the web server is asynchronous, so P1 reading and MQTT keep running while a page is open.
 
+
+<p align="center"><img src="docs/images/info.png" alt="Info page" width="60%"> <img src="docs/images/phone.png" alt="Dashboard on a phone" width="25%"></p>
+
 ### Today, yesterday, this month and the history charts
 
 The day and hour boundaries come from the **meter's own clock**, so no internet or time server is needed. The P1 meter stores the readings at the start of the day and of every hour (about 450 bytes of RAM) and writes them to `/history.bin` once an hour, right after a telegram, so no telegram is missed. After a restart, today's figures continue from that file. Hours when the P1 meter was off are left empty; if the meter is replaced (counters go down), counting starts again.
@@ -236,6 +244,8 @@ Diagnostics and status:
 ---
 
 ## Home Assistant
+
+> 📘 **[Home Assistant guide](docs/home-assistant.md)**: Energy dashboard, dynamic prices, evcc and automations, step by step.
 
 ### MQTT auto discovery
 
