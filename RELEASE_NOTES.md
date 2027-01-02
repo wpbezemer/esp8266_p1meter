@@ -8,6 +8,16 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 
 
 
+
+## 2.17.0
+
+- **Vandaag en gisteren** op het dashboard: verbruik, teruglevering, netto en gas. Bij een eerste dag staat erbij vanaf hoe laat er gemeten is.
+- **Grafiek van de afgelopen 24 uur**: verbruik en teruglevering per uur, gas apart; aanwijzen toont de precieze waarden. Uren zonder gegevens blijven leeg.
+- Dag- en uurgrenzen uit de klok van de meter (geen internet nodig), met zomer- en wintertijd. Opslag: ~450 bytes RAM en `/history.bin`, één keer per uur geschreven direct na een telegram.
+- Nieuwe API `GET /api/history`.
+- **Diagnose-sensors in Home Assistant**: WiFi signaal, uptime en vrij geheugen, elke minuut.
+- Nieuwe host-test `test_history` (96 controles): middernacht, gisteren, ring van 25 uur, herstart, dag overgeslagen, zomer- en wintertijd, andere meter.
+- English: today/yesterday and a 24-hour chart on the dashboard, `/api/history`, and WiFi/uptime/memory diagnostic sensors in Home Assistant.
 ## 2.16.0
 
 - **JSON topic** (optional, `/settings`): all values in one MQTT message on `<root>/json`, in real units (kWh, W, V, A, m³). For Node-RED, InfluxDB and Telegraf. The separate topics keep working.

@@ -89,6 +89,12 @@ int main() {
     CHECK_STR(GASEQUIPMENTID, "4730303235303033333630383535373136");
     CHECK(!capacitySeen);
     CHECK(g_forwarded == t + t);                      // DSMR poort: byte voor byte gelijk
+    // Geschiedenis: twee telegrammen in hetzelfde uur = één keer opslaan
+    CHECK_EQ(g_histSaves, 1);
+    CHECK_EQ(hist.nHours, 1);
+    CHECK_EQ(hist.dayStartImp, 2200945 + 1961604);
+    CHECK_EQ(hist.dayStartGas, 968481);
+    CHECK_EQ(hist.dayStartMin, 2 * 60 + 40);
 
     // 2. Belgisch telegram (capaciteitstarief, gas op 0-1:24.2.3)
     resetAll();

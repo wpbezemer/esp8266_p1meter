@@ -180,13 +180,17 @@ Then open `http://<name>.local/` (e.g. `http://p1meter-9f4ac7.local/`) or the IP
 
 | Page | Content |
 |---|---|
-| `/` Dashboard | Live usage and return, net power chart, per phase (W, A, V), meter readings, gas, grid quality, capacity tariff (Belgium). Refreshes every second |
+| `/` Dashboard | Live usage and return, net power chart, per phase (W, A, V), meter readings, gas, grid quality, capacity tariff (Belgium), **today and yesterday** (kWh, gas) and a **24-hour chart** per hour. Refreshes every second |
 | `/info` | Stability (crashes, safe mode), firmware, memory, WiFi, MQTT, P1 statistics (telegrams, CRC errors, interval), raw telegram for debugging |
 | `/settings` | Interval, Home Assistant discovery, DSMR port, MQTT, device name, password |
 | `/files` | LittleFS file manager |
 | `/update` | Current and latest version, firmware upload with progress bar |
 
 The language follows your browser (Dutch or English); switch with the **NL / EN** button. The page is stored in flash and fetches its data from `/api/*`; the web server is asynchronous, so P1 reading and MQTT keep running while a page is open.
+
+### Today, yesterday and the last 24 hours
+
+The day and hour boundaries come from the **meter's own clock**, so no internet or time server is needed. The P1 meter stores the readings at the start of the day and of every hour (about 450 bytes of RAM) and writes them to `/history.bin` once an hour, right after a telegram, so no telegram is missed. After a restart, today's figures continue from that file. Hours when the P1 meter was off are left empty; if the meter is replaced (counters go down), counting starts again.
 
 ---
 
@@ -222,6 +226,7 @@ Diagnostics and status:
 | `<root>/crash/state` | JSON with crash details |
 | `<root>/event` | Once per start, not retained: `{"event":"boot"|"crash"|"safe_mode", ...}` |
 | `<root>/json` | All values in one message (when the JSON topic is enabled) |
+| `<root>/wifi_rssi/state`, `<root>/uptime/state`, `<root>/free_heap/state` | WiFi signal (dBm), uptime (s), free memory (bytes); every minute, diagnostic sensors in Home Assistant |
 | `<root>/firmware/state`, `<root>/firmware/latest` | Installed version; latest version (set by Home Assistant, see below) |
 
 ---
@@ -430,6 +435,7 @@ Base URL `http://<ip>/`. Actions (POST) need the header `X-P1-Request: 1`, and l
 | `GET` | `/api/info` | Device info and statistics |
 | `GET` / `POST` | `/api/settings` | Read / change settings (only the fields sent) |
 | `GET` | `/api`, `/api/v1/data` | HomeWizard-compatible API (when enabled, no login) |
+| `GET` | `/api/history` | Meter readings at the start of today, yesterday's totals and the readings at the start of each of the last 25 hours |
 | `GET` | `/api/raw` | Raw telegram for debugging (`202` while capturing, then `200`; `?free=1` frees the memory) |
 | `GET` | `/interval` | Current MQTT interval |
 | `POST` | `/interval/set?seconds=<1-3600>` | Set the interval (no restart) |

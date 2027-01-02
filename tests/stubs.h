@@ -1,6 +1,7 @@
 // Minimale Arduino/ESP nabootsing om firmware-functies op de computer te testen.
 #pragma once
 #include <cstdio>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <cstdlib>

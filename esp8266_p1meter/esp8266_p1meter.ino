@@ -632,6 +632,8 @@ void handleApiRaw(AsyncWebServerRequest *request) {
     request->send(202, "text/plain", "wachten op volgend telegram...");
 }
 
+#include "history.h"
+
 // GET /api/live — compacte actuele waarden voor het dashboard
 void handleApiLive(AsyncWebServerRequest *request) {
     AsyncResponseStream *resp = request->beginResponseStream("application/json");
@@ -1066,6 +1068,10 @@ void sendHomeAssistantConfig(const __FlashStringHelper *sensorname, const __Flas
             jsonDoc[F("entity_category")] = F("diagnostic");
             if (strcmp_P(sensorid.c_str(), PSTR("reset_reason")) == 0)
                 jsonDoc[F("json_attributes_topic")] = String(MQTT_ROOT_TOPIC) + F("/crash/state");
+            // Live waarden (WiFi, uptime, geheugen): niet beschikbaar als de P1 meter offline is
+            if (strcmp_P(sensorid.c_str(), PSTR("wifi_rssi")) == 0 || strcmp_P(sensorid.c_str(), PSTR("uptime")) == 0 ||
+                strcmp_P(sensorid.c_str(), PSTR("free_heap")) == 0)
+                jsonDoc[F("availability_topic")] = statusTopic;
         } else {
             jsonDoc[F("availability_topic")] = statusTopic;
         }
@@ -1160,6 +1166,9 @@ void haDiscovery(const String& setHomeAssistant) {
     sendHomeAssistantConfig(F("Reset Reason"),                 F("reset_reason"),              F("other"),       setHomeAssistant, true);
     sendHomeAssistantConfig(F("Crash Count"),                  F("crash_count"),               F("other"),       setHomeAssistant, true);
     sendHomeAssistantConfig(F("Safe Mode"),                    F("safe_mode"),                 F("other"),       setHomeAssistant, true);
+    sendHomeAssistantConfig(F("WiFi Signal"),                  F("wifi_rssi"),                 F("rssi"),        setHomeAssistant, true);
+    sendHomeAssistantConfig(F("Uptime"),                       F("uptime"),                    F("uptime"),      setHomeAssistant, true);
+    sendHomeAssistantConfig(F("Free Memory"),                  F("free_heap"),                 F("heap"),        setHomeAssistant, true);
     sendHomeAssistantConfig(F("IP Address"),                   F("ip_address"),                F("ipaddress"),   setHomeAssistant, false);
 
     // Belgische capaciteitsvelden: alleen aanmelden als de meter ze stuurt (uitzetten: altijd)
@@ -1238,6 +1247,20 @@ void publishDiagnostics() {
         snprintf(t, sizeof(t), "%s/event", MQTT_ROOT_TOPIC);
         mqtt_client.publish(t, ev.c_str(), false);
     }
+}
+
+// WiFi signaal, uptime en vrij geheugen (diagnose sensors in HA)
+void publishLiveDiagnostics() {
+    char t[64], v[16];
+    snprintf(t, sizeof(t), "%s/wifi_rssi/state", MQTT_ROOT_TOPIC);
+    snprintf(v, sizeof(v), "%d", WiFi.RSSI());
+    mqtt_client.publish(t, v, false);
+    snprintf(t, sizeof(t), "%s/uptime/state", MQTT_ROOT_TOPIC);
+    snprintf(v, sizeof(v), "%lu", (unsigned long)(uptimeMs() / 1000ULL));
+    mqtt_client.publish(t, v, false);
+    snprintf(t, sizeof(t), "%s/free_heap/state", MQTT_ROOT_TOPIC);
+    snprintf(v, sizeof(v), "%u", (unsigned)ESP.getFreeHeap());
+    mqtt_client.publish(t, v, false);
 }
 
 bool mqtt_reconnect() {
@@ -1549,6 +1572,10 @@ bool validateTelegram(int len) {
             LAST_UPDATE_SENT = now;
             send_data_to_broker();
         }
+        // Vandaag / gisteren / laatste 24 uur. Schrijft alleen bij een nieuw uur naar flash,
+        // direct na het telegram: het volgende komt pas over ~1 s.
+        if (histUpdate(hist, DSRMTIMESTAMP, CONSUMPTION_LOW_TARIF + CONSUMPTION_HIGH_TARIF,
+                       RETURNDELIVERY_LOW_TARIF + RETURNDELIVERY_HIGH_TARIF, GAS_METER_M3)) histSave();
     }
     return result;
 }
@@ -1774,6 +1801,7 @@ void setup_webserver() {
     httpRestServer.on("/api/fs/upload", P1_POST, handleFsUploadDone, handleFsUploadChunk);
     // HomeWizard-compatibele API. "/api" als laatste van de /api routes: de server matcht
     // "/api" ook als prefix van "/api/...".
+    httpRestServer.on("/api/history", P1_GET, handleApiHistory);
     httpRestServer.on("/api/v1/data", P1_GET, handleHwData);
     httpRestServer.on("/api", P1_GET, handleHwApi);
 
@@ -1963,6 +1991,7 @@ void setup() {
 #endif
 
     fsBegin();
+    histLoad();
     // Oude telegram-dump (v2.7 schreef deze elke cyclus naar flash) opruimen
     if (LittleFS.exists("/latest_telegram.json")) LittleFS.remove("/latest_telegram.json");
 
@@ -2077,6 +2106,13 @@ void loop() {
     }
 
     mqtt_client.loop();
+
+    // Diagnose (WiFi, uptime, geheugen): elke minuut, ook in veilige modus
+    static unsigned long lastLiveDiag = 0;
+    if (lastLiveDiag == 0 || now - lastLiveDiag >= 60000UL) {
+        lastLiveDiag = now ? now : 1;
+        publishLiveDiagnostics();
+    }
 
     if (safeMode) return;   // veilige modus: geen discovery / data, alleen status
 

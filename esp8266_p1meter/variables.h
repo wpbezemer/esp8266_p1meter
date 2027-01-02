@@ -144,7 +144,10 @@ const SensorConfig sensorConfigs[] = {
     { "outages","none","none","none","mdi:transmission-tower-off",false },
     { "other","none","none","none","mdi:home-lightning-bolt",false },
     { "gasdevice","none","none","none","mdi:meter-gas",false },
-    { "ipaddress", "none", "none", "none", "mdi:ip-network",false }
+    { "ipaddress", "none", "none", "none", "mdi:ip-network",false },
+    { "rssi","signal_strength","measurement","dBm","mdi:wifi",false },
+    { "uptime","duration","total_increasing","s","mdi:timer-outline",false },
+    { "heap","data_size","measurement","B","mdi:memory",false }
 };
 
 // table for sending values for MQTT.

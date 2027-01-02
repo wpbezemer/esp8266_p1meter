@@ -18,6 +18,7 @@ SETTINGS = read('settings.h')
 VARIABLES = read('variables.h')
 CRASHGUARD = read('crashguard.h')
 IMPROV = read('improv.h')
+HISTORY = read('history.h')
 
 def between(text, start, end, include_end=False):
     i = text.index(start)
@@ -39,6 +40,9 @@ def gen_parse():
         between(VARIABLES, 'long CONSUMPTION_LOW_TARIF;', '// table for Home Assistant'),
         between(INO, 'enum RawState', 'bool lineContinues = false;', include_end=True),
         'bool validateTelegram(int len);\nbool decode_telegram(int len);',
+        '#define P1_HOST_TEST',
+        HISTORY.replace('#pragma once', ''),
+        'static int g_histSaves = 0;\nvoid histSave() { g_histSaves++; }',
     ]
     for sig in ['unsigned int CRC16(', 'int FindCharInArrayRev(', 'long getValue(', 'bool getStringValue(',
                 'void rawAppend(', 'void rawFree(', 'void read_p1_hardwareserial(',
@@ -72,6 +76,9 @@ def gen_output():
     parts.append(between(INO, '// Waarde in duizendsten', '// Print naar een vaste buffer'))
     return '\n'.join(parts)
 
+def gen_history():
+    return HISTORY.replace('#pragma once', '')
+
 def gen_improv():
     return IMPROV.replace('#pragma once', '')
 
@@ -81,6 +88,7 @@ TESTS = {
     'test_identity.cpp': gen_identity,
     'test_improv.cpp': gen_improv,
     'test_output.cpp': gen_output,
+    'test_history.cpp': gen_history,
 }
 
 def main():
