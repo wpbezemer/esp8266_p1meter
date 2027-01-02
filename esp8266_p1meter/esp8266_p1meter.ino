@@ -143,6 +143,7 @@ bool lineContinues = false;
 
 // * Belgische capaciteitsvelden: pas publiceren / aanmelden in HA als de meter ze stuurt
 bool capacitySeen = false;
+extern uint8_t gasChannel;          // M-Bus kanaal van de gasmeter (zie decodeMbusLine)
 bool capacityAnnounced = false;
 
 // * DSMR netwerkpoort (ruwe telegrammen), zie DSMR_TCP_PORT in variables.h
