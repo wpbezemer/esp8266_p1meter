@@ -88,6 +88,7 @@ char IPADDRESS[16];
 
 // Table of value to be retreived from telegram ****FOR LONG VALUES****. 
 // {"start of telegram line", "variable name", "end character"}
+// Gas (M-Bus kanaal 1-4) wordt apart herkend in decodeMbusLine()
 const TelegramField fields[] = {
     {"1-0:1.8.1", &CONSUMPTION_LOW_TARIF, '*'},
     {"1-0:1.8.2", &CONSUMPTION_HIGH_TARIF, '*'},
@@ -107,8 +108,6 @@ const TelegramField fields[] = {
     {"1-0:22.7.0", &L1_INSTANT_POWER_RETURN, '*'},
     {"1-0:42.7.0", &L2_INSTANT_POWER_RETURN, '*'},
     {"1-0:62.7.0", &L3_INSTANT_POWER_RETURN, '*'},
-    {"0-1:24.2.1", &GAS_METER_M3, '*'},
-    {"0-1:24.2.3", &GAS_METER_M3, '*'},          // gas op Belgische meters (Fluvius)
     {"1-0:1.4.0", &AVG_DEMAND_QUARTER, '*'},     // BE: huidig kwartiergemiddelde (kW)
     {"1-0:1.6.0", &MAX_DEMAND_MONTH, '*'},       // BE: hoogste kwartierpiek deze maand (kW)
     {"0-0:96.14.0", &ACTUAL_TARIF_GROUP, ')'},
@@ -123,11 +122,8 @@ const TelegramField fields[] = {
 const TelegramStringField stringFields[] = {
     {"1-3:0.2.8", DSRMVERSION, sizeof(DSRMVERSION), ')'},
     {"0-0:96.1.4", DSRMVERSION, sizeof(DSRMVERSION), ')'},   // versie op Belgische meters
-    {"0-1:96.1.1", GASEQUIPMENTID, sizeof(GASEQUIPMENTID), ')'}, // gasmeter ID op Belgische meters
     {"0-0:1.0.0", DSRMTIMESTAMP, sizeof(DSRMTIMESTAMP), ')'},
     {"0-0:96.1.1", EQUIPMENTID, sizeof(EQUIPMENTID), ')'},
-    {"0-1:24.1.0", GASMETERTYPE, sizeof(GASMETERTYPE), ')'},
-    {"0-1:96.1.0", GASEQUIPMENTID, sizeof(GASEQUIPMENTID), ')'},
 };
 
 // table for Home Assistant auto discovery.

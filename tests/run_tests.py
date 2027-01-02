@@ -42,12 +42,14 @@ def gen_parse():
         'bool validateTelegram(int len);\nbool decode_telegram(int len);',
         '#define P1_HOST_TEST',
         HISTORY.replace('#pragma once', ''),
-        'static int g_histSaves = 0;\nvoid histSave() { g_histSaves++; }',
+        'static int g_histSaves = 0, g_histRecords = 0;\nvoid histSave() { g_histSaves++; }\nvoid histRecord() { g_histRecords++; }',
     ]
     for sig in ['unsigned int CRC16(', 'int FindCharInArrayRev(', 'long getValue(', 'bool getStringValue(',
                 'void rawAppend(', 'void rawFree(', 'void read_p1_hardwareserial(',
-                'bool validateTelegram(', 'bool decode_telegram(']:
+                'bool validateTelegram(']:
         parts.append(function(INO, sig))
+    parts.append(between(INO, '// M-Bus apparaten', 'bool decode_telegram(int len) {'))
+    parts.append(function(INO, 'bool decode_telegram('))
     return '\n'.join(parts)
 
 def gen_crashguard():

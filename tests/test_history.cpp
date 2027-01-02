@@ -26,7 +26,7 @@ int main() {
 
     // --- eerste start midden op de dag ---
     HistState s; histReset(s);
-    CHECK(histUpdate(s, T(27,1,1,14,32), 1000000, 500000, 20000));
+    CHECK(histUpdate(s, T(27,1,1,14,32), 1000000, 500000, 20000) != 0);
     CHECK_EQ(s.dayIdx, 9862); CHECK_EQ(s.dayStartMin, 14 * 60 + 32); CHECK_EQ(s.ydayIdx, -1);
     CHECK_EQ(s.nHours, 1); CHECK_EQ(s.hours[0].idx, 9862 * 24 + 14);
     // zelfde uur: niets opslaan
@@ -107,6 +107,42 @@ int main() {
     HistState b = s;
     CHECK(histUpdate(b, T(27,1,1,10,0), imp + 10, exp, gas));
     CHECK_EQ(b.ydayIdx, -1); CHECK_EQ(b.nHours, 1);
+
+    // --- nieuwe dag wordt gemeld, een nieuw uur niet ---
+    HistState f; histReset(f);
+    CHECK_EQ(histUpdate(f, T(27,1,31,22,0), 5000, 0, 0), HIST_CHANGED | HIST_NEWDAY);
+    CHECK_EQ(histUpdate(f, T(27,1,31,23,0), 5100, 0, 0), HIST_CHANGED);
+    CHECK_EQ(histUpdate(f, T(27,1,31,23,30), 5150, 0, 0), 0);
+    CHECK_EQ(histUpdate(f, T(27,2,1,0,0), 5200, 0, 0), HIST_CHANGED | HIST_NEWDAY);
+
+    // --- datum terug uit een dagnummer, en maandnummer ---
+    int yy, mm, dd;
+    for (int32_t k : {0, 59, 60, 365, 8825, 9863, 10000, 36524}) {
+        histCivil(k, yy, mm, dd);
+        CHECK_EQ(histDayNumber(yy, mm, dd), k);
+    }
+    histCivil(9863, yy, mm, dd); CHECK(yy == 2027 && mm == 1 && dd == 2);
+    CHECK_EQ(histMonthOfDay(9863), 27 * 12 + 0);
+    CHECK_EQ(histMonthOfDay(histDayNumber(2027, 2, 1)), 27 * 12 + 1);
+
+    // --- beginstand van dag en maand ---
+    HistRec dr = histDayRec(f);
+    CHECK(dr.idx == histDayNumber(2027, 2, 1) && dr.imp == 5200 && dr.from == 0);
+    HistRec mr = histMonthRec(f);
+    CHECK(mr.idx == 27 * 12 + 1 && mr.imp == 5200 && mr.from == 0);
+    HistState mid; histReset(mid);
+    histUpdate(mid, T(27,1,2,16,39), 7000, 0, 0);
+    CHECK_EQ(histDayRec(mid).from, 16 * 60 + 39);
+    CHECK_EQ(histMonthRec(mid).from, 1 * 1440 + 16 * 60 + 39);    // 2 januari 16:39
+
+    // --- reeks van beginstanden: dubbele overslaan, oudste eruit ---
+    HistRec ring[4]; int nr = 0;
+    CHECK(histRingPush(ring, nr, 4, {10, 1, 0, 0, 0}));
+    CHECK(!histRingPush(ring, nr, 4, {10, 2, 0, 0, 0}));            // zelfde dag (herstart)
+    CHECK(!histRingPush(ring, nr, 4, {9, 2, 0, 0, 0}));             // klok terug
+    for (int k = 11; k <= 15; k++) CHECK(histRingPush(ring, nr, 4, {k, k, 0, 0, 0}));
+    CHECK_EQ(nr, 4); CHECK_EQ(ring[0].idx, 12); CHECK_EQ(ring[3].idx, 15);
+    CHECK_EQ(sizeof(HistRec), 20u);
 
     printf("HistState: %d bytes\n", (int)sizeof(HistState));
     CHECK(sizeof(HistState) < 512);

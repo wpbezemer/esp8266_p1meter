@@ -40,7 +40,8 @@ static void resetAll() {
     memset(&stats, 0, sizeof(stats)); stats.intervalMin = 0xFFFFFFFFUL;
     capacitySeen = false; lineContinues = false; currentCRC = 0;
     CONSUMPTION_LOW_TARIF = CONSUMPTION_HIGH_TARIF = GAS_METER_M3 = AVG_DEMAND_QUARTER = MAX_DEMAND_MONTH = 0;
-    DSRMVERSION[0] = GASEQUIPMENTID[0] = EQUIPMENTID[0] = 0;
+    DSRMVERSION[0] = GASEQUIPMENTID[0] = EQUIPMENTID[0] = GASMETERTYPE[0] = 0;
+    memset(mbusType, 0, sizeof(mbusType)); gasChannel = 0;
 }
 
 static const std::string NL =
@@ -91,6 +92,7 @@ int main() {
     CHECK(g_forwarded == t + t);                      // DSMR poort: byte voor byte gelijk
     // Geschiedenis: twee telegrammen in hetzelfde uur = één keer opslaan
     CHECK_EQ(g_histSaves, 1);
+    CHECK_EQ(g_histRecords, 1);                        // dag- en maandstand één keer vastgelegd
     CHECK_EQ(hist.nHours, 1);
     CHECK_EQ(hist.dayStartImp, 2200945 + 1961604);
     CHECK_EQ(hist.dayStartGas, 968481);
@@ -141,6 +143,52 @@ int main() {
     CHECK(rawBuf != nullptr && std::string(rawBuf, rawLen) == t);
     rawFree();
     CHECK(rawState == RAW_IDLE && rawBuf == nullptr);
+
+    // 6. Watermeter op kanaal 1, gasmeter op kanaal 2
+    resetAll();
+    {
+        std::string w = NL;
+        const std::string oldGas = "0-1:24.1.0(003)\r\n0-1:96.1.0(4730303235303033333630383535373136)\r\n0-1:24.2.1(180624020000S)(00968.481*m3)\r\n";
+        size_t p = w.find(oldGas); CHECK(p != std::string::npos);
+        w.replace(p, oldGas.size(),
+            "0-1:24.1.0(007)\r\n0-1:96.1.0(5730303030303030303030303030303031)\r\n0-1:24.2.1(180624020000S)(00123.456*m3)\r\n"
+            "0-2:24.1.0(003)\r\n0-2:96.1.0(4730303030303030303030303030303032)\r\n0-2:24.2.1(180624020000S)(01234.567*m3)\r\n");
+        w.replace(w.find("LONG"), 4, "");
+        t = withCrc(w);
+        feed(t + t);
+        CHECK_EQ(stats.telegramsOk, 2);
+        CHECK_EQ(GAS_METER_M3, 1234567);
+        CHECK_STR(GASEQUIPMENTID, "4730303030303030303030303030303032");
+        CHECK_STR(GASMETERTYPE, "003");
+        CHECK_EQ(gasChannel, 2);
+    }
+
+    // 7. Gas op kanaal 3 zonder andere apparaten, Belgisch formaat (24.2.3, 96.1.1)
+    resetAll();
+    t = withCrc("/FLU5\\253770234_A\r\n\r\n0-0:96.1.4(50217)\r\n0-0:1.0.0(200512135409S)\r\n1-0:1.8.1(000001.000*kWh)\r\n"
+                "0-3:24.1.0(003)\r\n0-3:96.1.1(37464C4F32313139303333373333)\r\n0-3:24.2.3(200512134558S)(00777.001*m3)\r\n!");
+    feed(t);
+    CHECK_EQ(stats.telegramsOk, 1);
+    CHECK_EQ(GAS_METER_M3, 777001);
+    CHECK_STR(GASEQUIPMENTID, "37464C4F32313139303333373333");
+    CHECK_EQ(gasChannel, 3);
+
+    // 8. Alleen een watermeter: geen gas
+    resetAll();
+    t = withCrc("/XMX5LGBBFG1012463817\r\n\r\n1-3:0.2.8(50)\r\n0-0:1.0.0(180624024002S)\r\n1-0:1.8.1(002200.945*kWh)\r\n"
+                "0-1:24.1.0(007)\r\n0-1:96.1.0(5730303030303030303030303030303031)\r\n0-1:24.2.1(180624020000S)(00123.456*m3)\r\n!");
+    feed(t);
+    CHECK_EQ(stats.telegramsOk, 1);
+    CHECK_EQ(GAS_METER_M3, 0);
+    CHECK_STR(GASEQUIPMENTID, "");
+    CHECK_EQ(gasChannel, 0);
+
+    // 9. Oude meter zonder typeregel: gas op kanaal 1 zoals voorheen
+    resetAll();
+    t = withCrc("/ISk5\\2MT382-1000\r\n\r\n1-3:0.2.8(40)\r\n0-0:1.0.0(180624024002S)\r\n1-0:1.8.1(002200.945*kWh)\r\n"
+                "0-1:24.2.1(180624020000S)(00555.500*m3)\r\n!");
+    feed(t);
+    CHECK_EQ(GAS_METER_M3, 555500);
 
     return finish("test_parse");
 }

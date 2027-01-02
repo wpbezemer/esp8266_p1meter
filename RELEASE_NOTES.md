@@ -9,6 +9,17 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 
 
 
+
+## 2.18.0
+
+- **Gasmeter op elk M-Bus kanaal**: automatisch gevonden op kanaal 1 t/m 4 (type 003), bijvoorbeeld kanaal 2 na vervanging van de gasmeter. Voorheen zag je dan geen gas. Een watermeter wordt genegeerd. `/info` toont het kanaal als het niet 1 is.
+- **Deze maand** op het dashboard, naast vandaag en gisteren.
+- **Grafiek van 30 dagen en 12 maanden** naast de 24 uur (knoppen rechtsboven, keuze wordt onthouden).
+- **CSV-export** van het verbruik per dag en per maand (`/api/history.csv`).
+- Opslag: beginstanden per dag (32) en maand (13) in `/hist-days.bin` en `/hist-months.bin`, één keer per dag geschreven, geen extra RAM. Na de update is "deze maand" direct gevuld vanaf de beginstand van vandaag; de 30-dagengrafiek vult zich vanaf nu dag voor dag.
+- Nieuwe API `GET /api/history/long`.
+- Tests: gas op kanaal 2 en 3, alleen een watermeter, oude meter zonder typeregel; dag/maand-records (127 controles in `test_history`).
+- English: gas meter found on any M-Bus channel, "this month", 30-day and 12-month charts, CSV export.
 ## 2.17.0
 
 - **Vandaag en gisteren** op het dashboard: verbruik, teruglevering, netto en gas. Bij een eerste dag staat erbij vanaf hoe laat er gemeten is.

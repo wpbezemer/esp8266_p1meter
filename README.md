@@ -180,7 +180,7 @@ Then open `http://<name>.local/` (e.g. `http://p1meter-9f4ac7.local/`) or the IP
 
 | Page | Content |
 |---|---|
-| `/` Dashboard | Live usage and return, net power chart, per phase (W, A, V), meter readings, gas, grid quality, capacity tariff (Belgium), **today and yesterday** (kWh, gas) and a **24-hour chart** per hour. Refreshes every second |
+| `/` Dashboard | Live usage and return, net power chart, per phase (W, A, V), meter readings, gas, grid quality, capacity tariff (Belgium), **today, yesterday and this month** (kWh, gas) and a chart of the **last 24 hours, 30 days or 12 months**, with CSV export. Refreshes every second |
 | `/info` | Stability (crashes, safe mode), firmware, memory, WiFi, MQTT, P1 statistics (telegrams, CRC errors, interval), raw telegram for debugging |
 | `/settings` | Interval, Home Assistant discovery, DSMR port, MQTT, device name, password |
 | `/files` | LittleFS file manager |
@@ -188,9 +188,11 @@ Then open `http://<name>.local/` (e.g. `http://p1meter-9f4ac7.local/`) or the IP
 
 The language follows your browser (Dutch or English); switch with the **NL / EN** button. The page is stored in flash and fetches its data from `/api/*`; the web server is asynchronous, so P1 reading and MQTT keep running while a page is open.
 
-### Today, yesterday and the last 24 hours
+### Today, yesterday, this month and the history charts
 
 The day and hour boundaries come from the **meter's own clock**, so no internet or time server is needed. The P1 meter stores the readings at the start of the day and of every hour (about 450 bytes of RAM) and writes them to `/history.bin` once an hour, right after a telegram, so no telegram is missed. After a restart, today's figures continue from that file. Hours when the P1 meter was off are left empty; if the meter is replaced (counters go down), counting starts again.
+
+For the 30-day and 12-month charts the P1 meter also stores the readings at the start of each day (last 32) and each month (last 13) in `/hist-days.bin` and `/hist-months.bin`: no RAM, written once a day. **Download CSV** on the dashboard (or `/api/history.csv`) gives usage, return, net and gas per day and per month; `complete` is 0 for the running period or one that was not fully measured.
 
 ---
 
@@ -384,7 +386,9 @@ Many tools can already read a HomeWizard P1 meter over the local network (API v1
 
 ## Belgian meters
 
-Belgian (Fluvius) meters are supported, including the **capacity tariff**: `average_demand_quarter` (current quarter-hour average) and `max_demand_month` (highest quarter this month), as MQTT/Home Assistant sensors and on the dashboard. Gas (`0-1:24.2.3`), version (`0-0:96.1.4`) and gas meter ID (`0-1:96.1.1`) are read too. The capacity fields only appear when the meter sends them.
+Belgian (Fluvius) meters are supported, including the **capacity tariff**: `average_demand_quarter` (current quarter-hour average) and `max_demand_month` (highest quarter this month), as MQTT/Home Assistant sensors and on the dashboard. Gas (`0-n:24.2.3`), version (`0-0:96.1.4`) and gas meter ID (`0-n:96.1.1`) are read too. The capacity fields only appear when the meter sends them.
+
+**Gas meter on any M-Bus channel.** The gas meter is found automatically on channel 1 to 4 (`0-n:24.1.0` type 003), for example channel 2 after the gas meter was replaced. A water meter (type 007) is ignored. `/info` shows the channel when it is not 1.
 
 ---
 
@@ -435,6 +439,8 @@ Base URL `http://<ip>/`. Actions (POST) need the header `X-P1-Request: 1`, and l
 | `GET` | `/api/info` | Device info and statistics |
 | `GET` / `POST` | `/api/settings` | Read / change settings (only the fields sent) |
 | `GET` | `/api`, `/api/v1/data` | HomeWizard-compatible API (when enabled, no login) |
+| `GET` | `/api/history/long` | Readings at the start of each of the last 32 days and 13 months |
+| `GET` | `/api/history.csv` | Usage per day and per month as CSV |
 | `GET` | `/api/history` | Meter readings at the start of today, yesterday's totals and the readings at the start of each of the last 25 hours |
 | `GET` | `/api/raw` | Raw telegram for debugging (`202` while capturing, then `200`; `?free=1` frees the memory) |
 | `GET` | `/interval` | Current MQTT interval |

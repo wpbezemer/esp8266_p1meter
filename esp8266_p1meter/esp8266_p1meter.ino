@@ -718,6 +718,7 @@ void handleApiInfo(AsyncWebServerRequest *request) {
     resp->printf_P(PSTR(",\"json_topic\":%s,\"hw_api\":%s"), jsonTopicEnabled ? "true" : "false", hwApiEnabled ? "true" : "false");
     resp->print(F(",\"meter_id\":"));     printJsonString(*resp, EQUIPMENTID);
     resp->print(F(",\"gas_id\":"));       printJsonString(*resp, GASEQUIPMENTID);
+    resp->printf(",\"gas_channel\":%u", gasChannel);
     resp->print('}');
     request->send(resp);
 }
@@ -1574,10 +1575,43 @@ bool validateTelegram(int len) {
         }
         // Vandaag / gisteren / laatste 24 uur. Schrijft alleen bij een nieuw uur naar flash,
         // direct na het telegram: het volgende komt pas over ~1 s.
-        if (histUpdate(hist, DSRMTIMESTAMP, CONSUMPTION_LOW_TARIF + CONSUMPTION_HIGH_TARIF,
-                       RETURNDELIVERY_LOW_TARIF + RETURNDELIVERY_HIGH_TARIF, GAS_METER_M3)) histSave();
+        static bool histRecorded = false;
+        const uint8_t hf = histUpdate(hist, DSRMTIMESTAMP, CONSUMPTION_LOW_TARIF + CONSUMPTION_HIGH_TARIF,
+                                      RETURNDELIVERY_LOW_TARIF + RETURNDELIVERY_HIGH_TARIF, GAS_METER_M3);
+        if (hf & HIST_CHANGED) histSave();
+        if ((hf & HIST_NEWDAY) || !histRecorded) { histRecord(); histRecorded = true; }
     }
     return result;
+}
+
+// M-Bus apparaten (gas, water, warmte) op kanaal 1-4: 0-n:24.1.0 = type, 0-n:96.1.0 / 96.1.1 = ID,
+// 0-n:24.2.1 (NL) of 0-n:24.2.3 (BE) = stand. Gas is type 003; op welk kanaal hij zit verschilt per
+// installatie (bijv. kanaal 2 na vervanging van de gasmeter). Een watermeter (007) wordt genegeerd.
+uint8_t mbusType[5] = {0, 0, 0, 0, 0};   // per kanaal, 0 = nog geen typeregel gezien
+uint8_t gasChannel  = 0;                  // kanaal van de gasmeter, 0 = nog niet gevonden
+
+bool mbusIsGas(uint8_t ch) {
+    if (gasChannel) return ch == gasChannel;
+    return ch == 1 && mbusType[1] == 0;   // meter zonder typeregel: zoals vroeger kanaal 1
+}
+
+bool decodeMbusLine(char *line) {
+    if (line[0] != '0' || line[1] != '-' || line[2] < '1' || line[2] > '4' || line[3] != ':') return false;
+    const uint8_t ch = line[2] - '0';
+    const char *k = line + 4;
+    const int len = strlen(line);
+    if (strncmp(k, "24.1.0(", 7) == 0) {
+        const int type = atoi(k + 7);
+        mbusType[ch] = type > 0 && type < 255 ? (uint8_t)type : 255;
+        if (type == 3) { if (!gasChannel) gasChannel = ch; }
+        else if (gasChannel == ch) gasChannel = 0;
+        if (mbusIsGas(ch)) getStringValue(line, len, '(', ')', GASMETERTYPE, sizeof(GASMETERTYPE));
+    } else if (strncmp(k, "96.1.0(", 7) == 0 || strncmp(k, "96.1.1(", 7) == 0) {
+        if (mbusIsGas(ch)) getStringValue(line, len, '(', ')', GASEQUIPMENTID, sizeof(GASEQUIPMENTID));
+    } else if (strncmp(k, "24.2.1(", 7) == 0 || strncmp(k, "24.2.3(", 7) == 0) {
+        if (mbusIsGas(ch)) GAS_METER_M3 = getValue(line, len, '(', '*');
+    }
+    return true;
 }
 
 bool decode_telegram(int len) {
@@ -1606,8 +1640,8 @@ bool decode_telegram(int len) {
     }
     char *line = strtok(telegram, "\r\n");
     while (line != NULL) {
-        bool matched = false;
-        for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
+        bool matched = decodeMbusLine(line);
+        for (size_t i = 0; !matched && i < sizeof(fields) / sizeof(fields[0]); ++i) {
             if (strncmp(line, fields[i].key, strlen(fields[i].key)) == 0) {
                 *fields[i].target = getValue(line, strlen(line), '(', fields[i].stopChar);
                 if (fields[i].target == &AVG_DEMAND_QUARTER) capacitySeen = true;
@@ -1801,6 +1835,8 @@ void setup_webserver() {
     httpRestServer.on("/api/fs/upload", P1_POST, handleFsUploadDone, handleFsUploadChunk);
     // HomeWizard-compatibele API. "/api" als laatste van de /api routes: de server matcht
     // "/api" ook als prefix van "/api/...".
+    httpRestServer.on("/api/history/long", P1_GET, handleApiHistoryLong);   // vóór /api/history (prefix)
+    httpRestServer.on("/api/history.csv", P1_GET, handleApiHistoryCsv);
     httpRestServer.on("/api/history", P1_GET, handleApiHistory);
     httpRestServer.on("/api/v1/data", P1_GET, handleHwData);
     httpRestServer.on("/api", P1_GET, handleHwApi);

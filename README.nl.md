@@ -264,7 +264,7 @@ Open `http://{ip-adres}/` in een browser. Eén lichte pagina (opgeslagen in flas
 
 | Pagina | Inhoud |
 |--------|--------|
-| `/` Dashboard | Live verbruik/teruglevering, grafiek, per fase (W, A, V), meterstanden, gas, netkwaliteit, **vandaag en gisteren** (kWh, gas) en een **grafiek van de afgelopen 24 uur** per uur — ververst elke seconde |
+| `/` Dashboard | Live verbruik/teruglevering, grafiek, per fase (W, A, V), meterstanden, gas, netkwaliteit, **vandaag, gisteren en deze maand** (kWh, gas) en een grafiek van de **afgelopen 24 uur, 30 dagen of 12 maanden**, met CSV-export — ververst elke seconde |
 | `/info` | Firmware, uptime, reset-reden, heap/fragmentatie, flash, WiFi (RSSI, IP, MAC), MQTT status en tellers, telegrammen en CRC fouten, langste loop-duur |
 | `/settings` | Update interval, HA discovery en MQTT broker (host/poort/gebruiker/wachtwoord/topic) |
 | `/files` | Bestandsbeheer LittleFS: lijst, bekijken, downloaden, uploaden, verwijderen |
@@ -280,6 +280,10 @@ De pagina haalt zelf data op via `/api/*`; de ESP rendert geen HTML. De webserve
 
 **Vandaag, gisteren en de afgelopen 24 uur.** De dag- en uurgrenzen komen uit de **klok van de meter**, dus er is geen internet of tijdserver nodig. De P1 meter bewaart de meterstanden aan het begin van de dag en van elk uur (~450 bytes RAM) en schrijft ze één keer per uur naar `/history.bin`, direct na een telegram, zodat er geen telegram gemist wordt. Na een herstart gaat "Vandaag" verder vanuit dat bestand. Uren waarin de P1 meter uit stond blijven leeg; bij een andere meter (tellers lager) begint het tellen opnieuw.
 
+Voor de grafieken van 30 dagen en 12 maanden bewaart de P1 meter ook de standen aan het begin van elke dag (laatste 32) en elke maand (laatste 13) in `/hist-days.bin` en `/hist-months.bin`: geen RAM, één keer per dag geschreven. **CSV** op het dashboard (of `/api/history.csv`) geeft verbruik, teruglevering, netto en gas per dag en per maand; `complete` is 0 voor de lopende periode of een periode die niet helemaal gemeten is.
+
+**Gasmeter op elk M-Bus kanaal.** De gasmeter wordt automatisch gevonden op kanaal 1 t/m 4 (`0-n:24.1.0` type 003), bijvoorbeeld kanaal 2 na vervanging van de gasmeter. Een watermeter (type 007) wordt genegeerd. `/info` toont het kanaal als het niet 1 is.
+
 ### Extra API endpoints
 
 | Methode | Endpoint | Omschrijving |
@@ -287,6 +291,8 @@ De pagina haalt zelf data op via `/api/*`; de ESP rendert geen HTML. De webserve
 | `GET` | `/api/live` | Actuele waarden (compact JSON) |
 | `GET` | `/api/info` | Device info en statistieken |
 | `GET` / `POST` | `/api/settings` | Instellingen lezen / wijzigen (alleen meegestuurde velden) |
+| `GET` | `/api/history/long` | Standen aan het begin van de laatste 32 dagen en 13 maanden |
+| `GET` | `/api/history.csv` | Verbruik per dag en per maand als CSV |
 | `GET` | `/api/history` | Meterstanden aan het begin van vandaag, totalen van gisteren en de standen aan het begin van de laatste 25 uur |
 | `GET` | `/api/raw` | Ruw telegram (debug): eerst `202` terwijl het volgende geldige telegram wordt opgevangen, daarna `200` met de tekst. `?free=1` geeft het geheugen vrij |
 | `GET` | `/api/fs/list` | Bestanden op LittleFS |
@@ -768,7 +774,7 @@ De firmware leest ook de velden van Belgische (Fluvius) meters:
 | `.../average_demand_quarter/state` | Huidig kwartiergemiddelde (capaciteitstarief) | W (÷1000 = kW) |
 | `.../max_demand_month/state` | Hoogste kwartierpiek deze maand | W (÷1000 = kW) |
 
-Ook het gas (`0-1:24.2.3`), de versie (`0-0:96.1.4`) en de gasmeter ID (`0-1:96.1.1`) van Belgische meters worden gelezen. De capaciteitsvelden verschijnen pas (in MQTT, Home Assistant, het dashboard en `/telegram`) als de meter ze stuurt; op Nederlandse meters zie je ze dus niet.
+Ook het gas (`0-n:24.2.3`), de versie (`0-0:96.1.4`) en de gasmeter ID (`0-n:96.1.1`) van Belgische meters worden gelezen. De capaciteitsvelden verschijnen pas (in MQTT, Home Assistant, het dashboard en `/telegram`) als de meter ze stuurt; op Nederlandse meters zie je ze dus niet.
 
 > Let op: op Belgische meters betekent tarief 1 *dag* en 2 *nacht*, in Nederland is 1 *laag* en 2 *normaal*.
 
