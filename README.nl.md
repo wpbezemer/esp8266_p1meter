@@ -81,6 +81,7 @@ Verder uitgebreid met een volledige REST API, Home Assistant Auto Discovery, del
 - ESP8266 (getest: NodeMCU v1/v3, Wemos D1 Mini)
 - 10kΩ weerstand
 - RJ11 (4-pins) of RJ12 (6-pins) kabel — RJ12 kan de ESP ook voeden vanuit de meter
+- Of het PCB-ontwerp (v2) voor een D1 mini of C3 mini, gevoed uit de meter **of** een eigen USB-C aansluiting: [`hardware/PCB.md`](hardware/PCB.md) (schema, onderdelenlijst en layout-tips)
 
 **Software / libraries (Arduino IDE):**
 

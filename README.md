@@ -107,7 +107,7 @@ Anything that speaks MQTT, reads a P1 network port or calls an HTTP API. What is
 
 - **Wemos D1 mini v3/v4** (ESP8266, **4 MB flash**; not the "Lite" with 1 MB) or **LOLIN C3 mini** (ESP32-C3). A NodeMCU works too.
 - 10 kΩ resistor, RJ12 jack/cable (RJ11 if you do not use the meter as power supply).
-- A PCB design for the D1 mini is in [`hardware/PCB.md`](hardware/PCB.md).
+- A PCB design (v2) for the D1 mini or C3 mini, powered by the meter **or** its own USB-C connector, is in [`hardware/PCB.md`](hardware/PCB.md) (Dutch, with schematic, parts list and layout tips).
 
 ### Wiring (USB powered)
 
