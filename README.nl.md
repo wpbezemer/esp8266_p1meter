@@ -4,9 +4,11 @@
 
 [![Release](https://img.shields.io/github/v/release/wpbezemer/esp8266_p1meter)](https://github.com/wpbezemer/esp8266_p1meter/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
-[![Platform: ESP8266](https://img.shields.io/badge/platform-ESP8266-orange)](https://www.espressif.com/)
+[![Platform: ESP8266 | ESP32-C3](https://img.shields.io/badge/platform-ESP8266%20%7C%20ESP32--C3-orange)](https://www.espressif.com/)
 
 Software voor de ESP8266 die DSMR5 P1 slimme meter data uitleest en verstuurt naar een MQTT broker — met OTA firmware updates via web en Arduino, WiFi- en MQTT-configuratie via WiFiManager, Home Assistant Auto Discovery, een webinterface en een volledige REST API.
+
+**[→ Installeren vanuit je browser](https://wpbezemer.github.io/esp8266_p1meter/)** · **[→ Live demo](https://wpbezemer.github.io/esp8266_p1meter/demo/)** (de echte webinterface met nepgegevens)
 
 ---
 

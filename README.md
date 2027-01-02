@@ -8,7 +8,7 @@
 
 Open-source firmware that reads a **DSMR P1 smart meter** (Netherlands, Belgium) with an ESP8266 or ESP32-C3 and sends the data to **MQTT**, **Home Assistant** and other platforms. Fully local: no cloud, no account, no app required. Includes a web interface, browser-based installation, firmware updates over the network, crash monitoring with a safe mode, and a REST API.
 
-**[→ Install from your browser](https://wpbezemer.github.io/esp8266_p1meter/)** (Chrome or Edge, no Arduino IDE needed)
+**[→ Install from your browser](https://wpbezemer.github.io/esp8266_p1meter/)** (Chrome or Edge, no Arduino IDE needed) · **[→ Live demo](https://wpbezemer.github.io/esp8266_p1meter/demo/)** (the real web interface with simulated data)
 
 ---
 

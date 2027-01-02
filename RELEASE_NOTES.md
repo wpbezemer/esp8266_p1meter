@@ -18,6 +18,7 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 - **CSV-export** van het verbruik per dag en per maand (`/api/history.csv`).
 - Opslag: beginstanden per dag (32) en maand (13) in `/hist-days.bin` en `/hist-months.bin`, één keer per dag geschreven, geen extra RAM. Na de update is "deze maand" direct gevuld vanaf de beginstand van vandaag; de 30-dagengrafiek vult zich vanaf nu dag voor dag.
 - Nieuwe API `GET /api/history/long`.
+- **Live demo** op https://wpbezemer.github.io/esp8266_p1meter/demo/: de echte webinterface met een gesimuleerde meter (zonnepanelen, gas, 13 maanden geschiedenis). Wordt bij elke release opnieuw gemaakt uit de firmware-code.
 - Tests: gas op kanaal 2 en 3, alleen een watermeter, oude meter zonder typeregel; dag/maand-records (127 controles in `test_history`).
 - English: gas meter found on any M-Bus channel, "this month", 30-day and 12-month charts, CSV export.
 ## 2.17.0

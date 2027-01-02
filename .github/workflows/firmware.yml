@@ -32,6 +32,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tests draaien
         run: python3 tests/run_tests.py
+      - name: Demo samenstellen (controle)
+        run: |
+          python3 demo/build_demo.py /tmp/demo/index.html 0.0.0
+          python3 -c "import re,sys;h=open('/tmp/demo/index.html').read();[open('/tmp/demo/%d.js'%i,'w').write(s) for i,s in enumerate(re.findall(r'<script>(.*?)</script>',h,re.S))]"
+          for f in /tmp/demo/*.js; do node --check "$f"; done
 
   build:
     needs: tests
@@ -201,6 +206,7 @@ jobs:
           cp firmware.bin firmware-esp32c3.merged.bin site/
           sed "s/__VERSION__/$v/g" installer/manifest.json > site/manifest.json
           sed -i "s/__VERSION__/$v/g" site/index.html
+          python3 demo/build_demo.py site/demo/index.html "$v"
           ls -l site; cat site/manifest.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
