@@ -203,6 +203,27 @@ automation:
           message: "Stroomstoring gedetecteerd ({{ trigger.to_state.name }}: {{ trigger.to_state.state }})."
 ```
 
+### Wanneer was de laatste lange storing?
+
+De sensor **Last Power Failure** toont het eindtijdstip; de attributen bevatten de duur en de laatste 10 storingen. Een melding met de duur:
+
+```yaml
+automation:
+  - alias: "Lange stroomstoring gelogd"
+    trigger:
+      - platform: state
+        entity_id: sensor.p1_meter_last_power_failure
+    condition:
+      - condition: template
+        value_template: "{{ trigger.from_state.state not in ['unknown', 'unavailable'] }}"
+    action:
+      - service: notify.mobile_app_mijn_telefoon
+        data:
+          message: >
+            Stroomstoring van {{ (state_attr('sensor.p1_meter_last_power_failure', 'last_duration_s') / 60) | round(1) }} minuten,
+            voorbij om {{ as_datetime(trigger.to_state.state).strftime('%d-%m %H:%M') }}.
+```
+
 ### Meer
 
 - **Melding bij nieuwe firmware** en **herstarten vanuit Home Assistant**: zie de [README](../README.nl.md#update-melding-in-home-assistant).

@@ -203,6 +203,27 @@ automation:
           message: "Power outage detected ({{ trigger.to_state.name }}: {{ trigger.to_state.state }})."
 ```
 
+### When did the last long power failure happen?
+
+The sensor **Last Power Failure** shows the end time; the attributes hold the duration and the last 10 failures. A notification with the duration:
+
+```yaml
+automation:
+  - alias: "Long power failure logged"
+    trigger:
+      - platform: state
+        entity_id: sensor.p1_meter_last_power_failure
+    condition:
+      - condition: template
+        value_template: "{{ trigger.from_state.state not in ['unknown', 'unavailable'] }}"
+    action:
+      - service: notify.mobile_app_my_phone
+        data:
+          message: >
+            Power failure of {{ (state_attr('sensor.p1_meter_last_power_failure', 'last_duration_s') / 60) | round(1) }} minutes,
+            ended {{ as_datetime(trigger.to_state.state).strftime('%d-%m %H:%M') }}.
+```
+
 ### More
 
 - **Firmware update notification** and **restart from Home Assistant**: see the [README](../README.md#home-assistant).

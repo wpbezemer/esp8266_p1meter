@@ -147,12 +147,14 @@ bool lineContinues = false;
 bool capacitySeen = false;
 extern uint8_t gasChannel;
 #include "alarm.h"
+#include "powerlog.h"
 uint8_t  overloadLimitA = 0;         // waarschuwing overbelasting per fase (0 = uit)
 uint16_t capacityLimitW = 0;         // waarschuwing capaciteitstarief, België (0 = uit)
 AlarmState overloadAlarm = {}, capacityAlarm = {};
 long    overloadMa    = 0;           // stroom van de zwaarst belaste fase (mA)
 uint8_t overloadPhase = 0;           // die fase (1-3)
-bool    alarmConfigDirty = false;    // grenzen gewijzigd: HA sensors opnieuw aanmelden          // M-Bus kanaal van de gasmeter (zie decodeMbusLine)
+bool    alarmConfigDirty = false;    // grenzen gewijzigd: HA sensors opnieuw aanmelden
+bool    powerLogAnnounced = false;   // sensor "Last Power Failure" aangemeld in HA          // M-Bus kanaal van de gasmeter (zie decodeMbusLine)
 bool capacityAnnounced = false;
 
 // * DSMR netwerkpoort (ruwe telegrammen), zie DSMR_TCP_PORT in variables.h
@@ -537,6 +539,33 @@ void handleVersion(AsyncWebServerRequest *request) {
     request->send(200, "text/plain", APPVERSION);
 }
 
+// Fabrieksreset. mode=settings: alle instellingen wissen, WiFi en geschiedenis blijven.
+// mode=all: ook WiFi, geschiedenis en bestanden. De identiteit (naam en HA apparaat-ID)
+// blijft altijd bewaard, zodat Home Assistant het apparaat na het opnieuw instellen herkent.
+uint8_t factoryResetMode = 0;        // 0 = geen, 1 = instellingen, 2 = alles
+
+void handleFactoryReset(AsyncWebServerRequest *request) {
+    if (!actionOK(request)) return;
+    const String m = paramValue(request, "mode");
+    if (m != "settings" && m != "all") { request->send(400, "application/json", "{\"ok\":false,\"error\":\"mode moet settings of all zijn\"}"); return; }
+    factoryResetMode = (m == "all") ? 2 : 1;
+    request->send(200, "application/json", "{\"ok\":true,\"restart\":true}");
+    scheduleRestart(2000);                           // uitvoeren gebeurt vlak voor de herstart
+}
+
+void doFactoryReset() {
+    for (int a = 0; a < 256; a++) {
+        if (a >= EEPROM_ADDR_DEVICE_NAME && a <= EEPROM_ADDR_IDENTITY) continue;   // identiteit bewaren
+        EEPROM.write(a, 0);
+    }
+    EEPROM.commit();
+    if (factoryResetMode == 2) {
+        LittleFS.format();
+        WiFiManager wm;
+        wm.resetSettings();                          // opgeslagen WiFi wissen
+    }
+}
+
 void handleRestart(AsyncWebServerRequest *request) {
     if (!actionOK(request)) return;
     if (hasAnyParam(request, "safe")) {
@@ -734,6 +763,10 @@ void handleApiInfo(AsyncWebServerRequest *request) {
     resp->printf_P(PSTR(",\"overload_limit\":%u,\"overload_active\":%s,\"overload_count\":%u,\"overload_last\":"),
         overloadLimitA, overloadAlarm.active ? "true" : "false", overloadAlarm.count);
     printJsonString(*resp, overloadAlarm.lastTs);
+    resp->printf_P(PSTR(",\"power_failures_seen\":%s,\"power_failures\":["), powerLogSeen ? "true" : "false");
+    for (uint8_t e = 0; e < powerLogCount; e++)
+        resp->printf_P(PSTR("%s[\"%s\",%lu]"), e ? "," : "", powerLog[e].ts, (unsigned long)powerLog[e].dur);
+    resp->print(']');
     resp->printf_P(PSTR(",\"capacity_limit_w\":%u,\"capacity_active\":%s,\"capacity_count\":%u,\"capacity_last\":"),
         capacityLimitW, capacityAlarm.active ? "true" : "false", capacityAlarm.count);
     printJsonString(*resp, capacityAlarm.lastTs);
@@ -1190,6 +1223,48 @@ void publishAlarm(const char *id, bool active) {
     if (mqtt_client.connected()) mqtt_client.publish(t, active ? "ON" : "OFF", true);
 }
 
+// Storingslogboek: sensor met de laatste lange storing (tijdstip) en de lijst als attributen
+void sendPowerLogConfig(bool on) {
+    char t[112];
+    snprintf(t, sizeof(t), "%s/sensor/%s/last_power_failure/config", HA_DISCOVERY_PREFIX, legacyIdentity ? "p1meter" : deviceIdHA);
+    if (!on || !powerLogSeen) { mqtt_client.publish(t, "", true); return; }
+    JsonDocument doc;
+    doc[F("name")]                  = F("Last Power Failure");
+    doc[F("unique_id")]             = String(uniquePrefix) + F("last_power_failure");
+    doc[F("device_class")]          = F("timestamp");
+    doc[F("icon")]                  = F("mdi:flash-off");
+    doc[F("state_topic")]           = String(MQTT_ROOT_TOPIC) + F("/last_power_failure/state");
+    doc[F("json_attributes_topic")] = String(MQTT_ROOT_TOPIC) + F("/power_failures");
+    doc[F("availability_topic")]    = statusTopic;
+    JsonObject dev = doc[F("device")].to<JsonObject>();
+    dev[F("identifiers")][0] = deviceIdHA;
+    dev[F("name")]           = haDeviceName();
+    dev[F("sw_version")]     = F(APPVERSION);
+    String js;
+    serializeJson(doc, js);
+    mqtt_client.publish(t, js.c_str(), true);
+}
+
+void publishPowerLog() {
+    if (!mqtt_client.connected() || !powerLogSeen) return;
+    char t[96], iso[28];
+    const int last = powerLogLatest();
+    snprintf(t, sizeof(t), "%s/last_power_failure/state", MQTT_ROOT_TOPIC);
+    mqtt_client.publish(t, (last >= 0 && meterTimeIso(powerLog[last].ts, iso, sizeof(iso))) ? iso : "None", true);
+    // {"count":2,"last_duration_s":240,"failures":[{"end":"...","duration_s":240},...]}  (max ~560 bytes)
+    char js[620];
+    int n = snprintf(js, sizeof(js), "{\"count\":%u,\"last_duration_s\":%lu,\"failures\":[",
+                     powerLogCount, last >= 0 ? (unsigned long)powerLog[last].dur : 0UL);
+    for (uint8_t e = 0; e < powerLogCount && n < (int)sizeof(js) - 60; e++) {
+        if (!meterTimeIso(powerLog[e].ts, iso, sizeof(iso))) continue;
+        n += snprintf(js + n, sizeof(js) - n, "%s{\"end\":\"%s\",\"duration_s\":%lu}",
+                      js[n - 1] == '[' ? "" : ",", iso, (unsigned long)powerLog[e].dur);
+    }
+    snprintf(js + n, sizeof(js) - n, "]}");
+    snprintf(t, sizeof(t), "%s/power_failures", MQTT_ROOT_TOPIC);
+    mqtt_client.publish(t, js, true);
+}
+
 // Aanmelden of verwijderen, afhankelijk van de grenzen; daarna de huidige status
 void sendAlarmConfigs(bool on) {
     const bool ol = on && overloadLimitA > 0, cl = on && capacityLimitW > 0 && capacitySeen;
@@ -1269,6 +1344,8 @@ void haDiscovery(const String& setHomeAssistant) {
 
     sendFirmwareUpdateConfig(setHomeAssistant == "on");
     sendAlarmConfigs(setHomeAssistant == "on");
+    sendPowerLogConfig(setHomeAssistant == "on");
+    if (setHomeAssistant == "on") { publishPowerLog(); powerLogAnnounced = powerLogSeen; }
 
     // v2.7 had "Update Available" en "Latest Version" sensors: retained config en state opruimen
     static const char* const oldSensors[] = {"update_available", "latest_version"};
@@ -1355,6 +1432,7 @@ void publishLiveDiagnostics() {
 
 bool mqtt_reconnect() {
     DEBUG_PRINTLN("Attempting MQTT reconnect...");
+    if (!MQTT_HOST[0]) return false;             // nog geen broker ingesteld (bv. na fabrieksreset)
     if (mqtt_client.connect(deviceName, MQTT_USER, MQTT_PASS, statusTopic, 1, true, "offline")) {
         DEBUG_PRINTLN(F("MQTT connected!"));
         stats.mqttReconnects++;
@@ -1604,6 +1682,8 @@ void read_p1_hardwareserial() {
 #endif
 
         const bool complete   = len < P1_MAXLINELENGTH;   // '\n' gevonden
+        if (!lineContinues) { telegram[len] = 0; powerLogBegin(telegram); }
+        if (powerLogActive()) powerLogFeed(telegram, len, complete);
         const bool partOfLong = lineContinues || !complete;
         const bool isStart    = !lineContinues && len > 0 && telegram[0] == '/';
         if (isStart) stats.telegramStarts++;
@@ -1934,6 +2014,8 @@ void setup_webserver() {
     // Bestaande REST API (v2.7 compatibel)
     httpRestServer.on("/version", P1_GET, handleVersion);
     // Acties die iets wijzigen: alleen POST met de header X-P1-Request (sinds 2.12.0)
+    httpRestServer.on("/api/reset", P1_POST, handleFactoryReset);
+    httpRestServer.on("/api/reset", P1_GET, handleNeedsPost);
     httpRestServer.on("/restart", P1_POST, handleRestart);
     httpRestServer.on("/restart", P1_GET, handleNeedsPost);
     httpRestServer.on("/interval/set", P1_POST, handleSetInterval);
@@ -2180,6 +2262,7 @@ void loop() {
     }
 
     if (setRestart && millis() - restartInitiated >= restartDelayMs) {
+        if (factoryResetMode) doFactoryReset();
         ESP.restart();
     }
 
@@ -2254,6 +2337,9 @@ void loop() {
         alarmConfigDirty  = true;                 // nu kan ook de capaciteitswaarschuwing
     }
     if (alarmConfigDirty && HA_DISCOVERY && haDiscoverySetupRun) { sendAlarmConfigs(true); alarmConfigDirty = false; }
+    // Storingslogboek: pas aanmelden als de meter de regel stuurt; publiceren bij een wijziging
+    if (powerLogSeen && !powerLogAnnounced && HA_DISCOVERY && haDiscoverySetupRun) { sendPowerLogConfig(true); powerLogAnnounced = true; powerLogDirty = true; }
+    if (powerLogDirty && mqtt_client.connected()) { powerLogDirty = false; publishPowerLog(); }
 
     if (HA_DISCOVERY && !haDiscoverySetupRun) {
         haDiscovery("on");

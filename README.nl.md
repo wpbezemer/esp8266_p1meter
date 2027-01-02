@@ -27,6 +27,8 @@ Software voor de ESP8266 die DSMR5 P1 slimme meter data uitleest en verstuurt na
 - [Eerste configuratie](#eerste-configuratie)
 - [MQTT topics](#mqtt-topics)
 - [Webinterface](#webinterface)
+- [Storingslogboek](#storingslogboek)
+- [Back-up, terugzetten en fabrieksreset](#back-up-terugzetten-en-fabrieksreset)
 - [Crash bewaking en veilige modus](#crash-bewaking-en-veilige-modus)
 - [REST API](#rest-api)
 - [Home Assistant Auto Discovery](#home-assistant-auto-discovery) · [volledige handleiding](docs/home-assistant.nl.md)
@@ -298,6 +300,8 @@ Voor de grafieken van 30 dagen en 12 maanden bewaart de P1 meter ook de standen 
 | `GET` | `/api/live` | Actuele waarden (compact JSON) |
 | `GET` | `/api/info` | Device info en statistieken |
 | `GET` / `POST` | `/api/settings` | Instellingen lezen / wijzigen (alleen meegestuurde velden) |
+| `POST` | `/api/reset?mode=settings` | Fabrieksreset: instellingen wissen, WiFi en geschiedenis blijven (herstart) |
+| `POST` | `/api/reset?mode=all` | Alles wissen, ook WiFi; de P1 meter start zijn instelnetwerk |
 | `GET` | `/api/history/long` | Standen aan het begin van de laatste 32 dagen en 13 maanden |
 | `GET` | `/api/history.csv` | Verbruik per dag en per maand als CSV |
 | `GET` | `/api/history` | Meterstanden aan het begin van vandaag, totalen van gisteren en de standen aan het begin van de laatste 25 uur |
@@ -308,6 +312,33 @@ Voor de grafieken van 30 dagen en 12 maanden bewaart de P1 meter ook de standen 
 | `POST` | `/api/fs/delete` | Bestand verwijderen (`path=`) |
 
 ---
+
+## Storingslogboek
+
+De meter houdt zelf een lijst bij van de laatste (maximaal 10) **lange stroomstoringen**: wanneer elke storing eindigde en hoe lang hij duurde. De P1 meter leest die lijst uit:
+
+- **`/info`:** het blok *Stroomstoringen (lang)*, nieuwste eerst.
+- **Home Assistant:** sensor **Last Power Failure** (een tijdstip, bijvoorbeeld "3 dagen geleden"), met de hele lijst als attributen (`count`, `last_duration_s`, `failures`). Verschijnt zodra de meter de lijst stuurt.
+- **MQTT:** `.../last_power_failure/state` (ISO-tijd, bijv. `2027-01-02T18:19:41+01:00`) en `.../power_failures` (JSON), allebei retained en alleen verstuurd als de lijst verandert.
+
+Korte onderbrekingen telt de meter alleen (*Short Power Outages*), die staan niet in de lijst. De lijst zit in de meter zelf, dus na een herstart van de P1 meter is hij direct weer compleet.
+
+## Back-up, terugzetten en fabrieksreset
+
+Op `/settings` → **Back-up en reset**:
+
+| Knop | Wat het doet |
+|---|---|
+| **Instellingen exporteren** | Downloadt `p1meter-settings-<naam>-<datum>.json`: MQTT broker (zonder wachtwoord), interval, opties en waarschuwingsgrenzen |
+| **Importeren** | Zet zo'n bestand terug. Wachtwoorden en WiFi staan er niet in en blijven ongewijzigd. Vink *Apparaatnaam ook overnemen* alleen aan als het nieuwe bordje het oude vervangt |
+| **Instellingen wissen** | Alles terug naar standaard (MQTT, waarschuwingen, wachtwoord, opties). **WiFi en geschiedenis blijven**, dus de P1 meter blijft bereikbaar op hetzelfde adres; kan veilig op afstand |
+| **Alles wissen** | Ook WiFi, geschiedenis en bestanden. Daarna start de P1 meter een eigen WiFi-netwerk om opnieuw in te stellen, dus **je moet in de buurt zijn** |
+
+De apparaatnaam en het Home Assistant apparaat-ID blijven altijd bewaard, zodat Home Assistant de P1 meter na het opnieuw instellen herkent.
+
+Overstappen naar een nieuw bordje (bijvoorbeeld van ESP8266 naar ESP32-C3): exporteer op het oude, installeer het nieuwe, verbind het met WiFi, importeer met *Apparaatnaam ook overnemen* aangevinkt en vul het MQTT-wachtwoord in.
+
+> Een nieuw bordje heeft een eigen chip-ID, dus Home Assistant ziet het als **nieuw apparaat**. Kies de nieuwe sensors in het Energie-dashboard en verwijder daarna het oude apparaat (de oude statistieken blijven bewaard).
 
 ## Crash bewaking en veilige modus
 

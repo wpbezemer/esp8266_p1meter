@@ -34,6 +34,8 @@ Open-source firmware that reads a **DSMR P1 smart meter** (Netherlands, Belgium)
 - [Overload and capacity warnings](#overload-and-capacity-warnings)
 - [Belgian meters](#belgian-meters)
 - [Security](#security)
+- [Power failure log](#power-failure-log)
+- [Backup, restore and factory reset](#backup-restore-and-factory-reset)
 - [Crash monitoring and safe mode](#crash-monitoring-and-safe-mode)
 - [Multiple P1 meters on one network](#multiple-p1-meters-on-one-network)
 - [Firmware updates](#firmware-updates)
@@ -237,6 +239,7 @@ Diagnostics and status:
 | `<root>/crash/state` | JSON with crash details |
 | `<root>/event` | Once per start, not retained: `{"event":"boot"|"crash"|"safe_mode", ...}` |
 | `<root>/json` | All values in one message (when the JSON topic is enabled) |
+| `<root>/last_power_failure/state`, `<root>/power_failures` | End of the last long power failure (ISO time); the full list as JSON (see [power failure log](#power-failure-log)) |
 | `<root>/overload/state`, `<root>/capacity_warning/state` | `ON` / `OFF`, when the limit is set (see [warnings](#overload-and-capacity-warnings)) |
 | `<root>/wifi_rssi/state`, `<root>/uptime/state`, `<root>/free_heap/state` | WiFi signal (dBm), uptime (s), free memory (bytes); every minute, diagnostic sensors in Home Assistant |
 | `<root>/firmware/state`, `<root>/firmware/latest` | Installed version; latest version (set by Home Assistant, see below) |
@@ -444,6 +447,33 @@ Belgian (Fluvius) meters are supported, including the **capacity tariff**: `aver
 
 ---
 
+## Power failure log
+
+The meter keeps a list of the last (up to 10) **long power failures** itself: when each one ended and how long it lasted. The P1 meter reads that list:
+
+- **`/info`:** the section *Power failures (long)*, newest first.
+- **Home Assistant:** sensor **Last Power Failure** (a timestamp, for example "3 days ago"), with the whole list as attributes (`count`, `last_duration_s`, `failures`). Created as soon as the meter sends the list.
+- **MQTT:** `<root>/last_power_failure/state` (ISO time, e.g. `2027-01-02T18:19:41+01:00`) and `<root>/power_failures` (JSON), both retained and only sent when the list changes.
+
+Short outages are only counted by the meter (*Short Power Outages*), not logged. The list stays in the meter, so after a restart of the P1 meter it is complete again right away.
+
+## Backup, restore and factory reset
+
+On `/settings` → **Backup and reset**:
+
+| Button | What it does |
+|---|---|
+| **Export settings** | Downloads `p1meter-settings-<name>-<date>.json`: MQTT broker (without password), interval, options and warning limits |
+| **Import** | Applies such a file. Passwords and WiFi are not in the file and stay unchanged. Tick *Also take over the device name* only when the new board replaces the old one |
+| **Erase settings** | Everything back to default (MQTT, warnings, password, options). **WiFi and history are kept**, so the P1 meter stays reachable at the same address; safe to do remotely |
+| **Erase everything** | Also WiFi, history and files. The P1 meter then starts its own WiFi network for setup, so **you need to be nearby** |
+
+The device name and the Home Assistant device ID are always kept, so Home Assistant recognises the P1 meter again after you set it up.
+
+Moving to a new board (for example from ESP8266 to ESP32-C3): export on the old one, install the new one, connect it to WiFi, import with *Also take over the device name* ticked, and enter the MQTT password.
+
+> A new board has its own chip ID, so Home Assistant sees it as a **new device**. Select the new sensors in the Energy dashboard and remove the old device afterwards (the old statistics stay).
+
 ## Crash monitoring and safe mode
 
 - **Crash details:** on a crash (exception, watchdog, panic, brownout on the C3), the reason, addresses, uptime, free memory and meter time are kept in RTC memory and shown on `/info` and in Home Assistant after the restart. Decode the addresses with the **ESP Exception Decoder** and the `.elf` file from the release.
@@ -490,6 +520,8 @@ Base URL `http://<ip>/`. Actions (POST) need the header `X-P1-Request: 1`, and l
 | `GET` | `/interval` | Current MQTT interval |
 | `POST` | `/interval/set?seconds=<1-3600>` | Set the interval (no restart) |
 | `POST` | `/restart` | Restart (`?safe=1` = safe mode) |
+| `POST` | `/api/reset?mode=settings` | Factory reset: erase settings, keep WiFi and history (restarts) |
+| `POST` | `/api/reset?mode=all` | Erase everything including WiFi; the P1 meter starts its setup network |
 | `POST` | `/haon`, `/haoff` | Home Assistant discovery on / off |
 | `POST` | `/mqtt?server=<host>` | Change the MQTT server (restarts) |
 | `GET` | `/update/check` | Version, platform, repository |

@@ -11,6 +11,16 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 
 
 
+
+## 2.20.0
+
+- **Storingslogboek**: de laatste (max. 10) lange stroomstoringen die de meter zelf bijhoudt, met eindtijd en duur. Op `/info`, in Home Assistant als sensor **Last Power Failure** (tijdstip, met de lijst als attributen) en via MQTT `.../last_power_failure/state` en `.../power_failures`. Werkt ook als de regel langer is dan de regelbuffer.
+- **Instellingen exporteren en importeren** op `/settings` → *Back-up en reset*: een JSON-bestand zonder wachtwoorden en WiFi, handig voor een nieuw bordje.
+- **Fabrieksreset** zonder USB: *Instellingen wissen* (WiFi en geschiedenis blijven, veilig op afstand) of *Alles wissen* (ook WiFi; daarna ter plekke instellen). Naam en HA apparaat-ID blijven bewaard. API: `POST /api/reset?mode=settings|all`.
+- Zonder MQTT broker (bv. na een reset) probeert de P1 meter niet meer te verbinden.
+- Documentatie: beide README's en de Home Assistant handleiding bijgewerkt (nieuwe automation voor storingen).
+- Tests: nieuwe `test_powerlog` (44 controles) en het uitlezen van een lange storingslog in `test_parse`.
+- English: power failure log (sensor *Last Power Failure*), settings export/import, factory reset without USB.
 ## 2.19.0
 
 - **Waarschuwing bij overbelasting per fase**: stel op `/settings` de max. stroom in (bijv. 25 A). Aan als een fase 10 s boven de grens zit, uit na 30 s minstens 1 A eronder. Stroom = hoogste van wat de meter meldt en vermogen ÷ spanning.

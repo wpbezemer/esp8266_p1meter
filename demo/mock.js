@@ -109,7 +109,8 @@
       boot_reason: 'Software/System restart', ha_discovery: true, dsmr_port: false, dsmr_port_nr: 8088, dsmr_clients: 0, capacity: false,
       json_topic: false, hw_api: true, latest_ha: '', dsmr_version: '50', meter_time: s.t.ts,
       meter_id: '4530303034303031353934363537313136', gas_id: '4730303139333430333231313232313137', gas_channel: 1,
-      overload_limit: 25, overload_active: false, overload_count: 0, overload_last: '', capacity_limit_w: 0, capacity_active: false, capacity_count: 0, capacity_last: '' };
+      overload_limit: 25, overload_active: false, overload_count: 0, overload_last: '', capacity_limit_w: 0, capacity_active: false, capacity_count: 0, capacity_last: '',
+      power_failures_seen: true, power_failures: [['261114031522W', 312], ['250623141005S', 5400], ['240102093012W', 61]] };
   }
 
   const RAW = () => { const l = live(), kw = v => (v / 1000).toFixed(3).padStart(6, '0'), kwh = v => (v / 1000).toFixed(3).padStart(10, '0');
@@ -133,6 +134,7 @@
     '/api/raw': () => text(RAW()),
     '/telegram': () => json({ demo: true, note: 'In the demo the telegram JSON is simulated.', live: live() }),
     '/restart': () => text('Demo: no restart'),
+    '/api/reset': () => json({ ok: false, error: 'Niet beschikbaar in de demo' }, 400),
     '/api/fs/delete': () => json({ ok: true }),
   };
 

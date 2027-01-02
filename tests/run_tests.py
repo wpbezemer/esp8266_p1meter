@@ -20,6 +20,7 @@ CRASHGUARD = read('crashguard.h')
 IMPROV = read('improv.h')
 HISTORY = read('history.h')
 ALARM = read('alarm.h')
+POWERLOG = read('powerlog.h')
 
 def between(text, start, end, include_end=False):
     i = text.index(start)
@@ -43,6 +44,7 @@ def gen_parse():
         'bool validateTelegram(int len);\nbool decode_telegram(int len);',
         '#define P1_HOST_TEST',
         HISTORY.replace('#pragma once', ''),
+        POWERLOG.replace('#pragma once', ''),
         'static int g_histSaves = 0, g_histRecords = 0;\nvoid histSave() { g_histSaves++; }\nvoid histRecord() { g_histRecords++; }\nvoid alarmCheck() {}',
     ]
     for sig in ['unsigned int CRC16(', 'int FindCharInArrayRev(', 'long getValue(', 'bool getStringValue(',
@@ -85,6 +87,9 @@ def gen_history():
 def gen_alarm():
     return ALARM.replace('#pragma once', '')
 
+def gen_powerlog():
+    return POWERLOG.replace('#pragma once', '')
+
 def gen_improv():
     return IMPROV.replace('#pragma once', '')
 
@@ -96,6 +101,7 @@ TESTS = {
     'test_output.cpp': gen_output,
     'test_history.cpp': gen_history,
     'test_alarm.cpp': gen_alarm,
+    'test_powerlog.cpp': gen_powerlog,
 }
 
 def main():

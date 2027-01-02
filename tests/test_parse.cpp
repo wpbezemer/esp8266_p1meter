@@ -190,5 +190,21 @@ int main() {
     feed(t);
     CHECK_EQ(GAS_METER_M3, 555500);
 
+    // Storingslogboek: lange regel (> 128 tekens) komt in stukken binnen, CRC blijft kloppen
+    {
+        resetAll();
+        std::string b = NL; size_t p = b.find("LONG");
+        b.replace(p, 4, "1-0:99.97.0(5)(0-0:96.7.19)(180101101010W)(0000000100*s)(180202101010W)(0000000200*s)"
+                        "(180303101010W)(0000000300*s)(180404101010S)(0000000400*s)(180505101010S)(0000000500*s)\r\n");
+        feed(withCrc(b));
+        CHECK_EQ(stats.telegramsOk, 1);
+        CHECK_EQ(stats.crcErrors, 0);
+        CHECK(powerLogSeen);
+        CHECK_EQ(powerLogCount, 5);
+        CHECK_STR(powerLog[4].ts, "180505101010S");
+        CHECK_EQ(powerLog[4].dur, 500);
+        CHECK_EQ(CONSUMPTION_LOW_TARIF, 2200945);      // rest van het telegram nog steeds goed
+    }
+
     return finish("test_parse");
 }
