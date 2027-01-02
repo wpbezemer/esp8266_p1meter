@@ -73,17 +73,19 @@ Verder uitgebreid met een volledige REST API, Home Assistant Auto Discovery, del
 
 **Software / libraries (Arduino IDE):**
 
-| Library | Installatie |
-|---------|-------------|
-| `PubSubClient` | Arduino Library Manager |
-| `WiFiManager` | Arduino Library Manager |
-| `ArduinoJson` | Arduino Library Manager |
-| `ESPAsyncTCP` | Arduino Library Manager |
-| `ESPAsyncWebServer` | Arduino Library Manager |
-| `ESP8266HTTPClient` | Ingebouwd in ESP8266 core |
-| `ESP8266httpUpdate` | Ingebouwd in ESP8266 core |
-| `ArduinoOTA` | Ingebouwd in ESP8266 core |
-| `LittleFS` | Ingebouwd in ESP8266 core |
+Met precies deze versies wordt elke release gebouwd en getest. Nieuwere versies werken meestal ook, maar zijn niet getest.
+
+| Library / core | Versie | Installatie |
+|---|---|---|
+| ESP8266 core | 3.1.2 | Board Manager (`esp8266`) |
+| ESP32 core (alleen ESP32-C3) | 4.0.0 | Board Manager (`esp32` van Espressif) |
+| `ESP Async WebServer` (ESP32Async) | 3.12.1 | Library Manager |
+| `ESP Async TCP` (ESP32Async, ESP8266) | 2.0.0 | Library Manager (niet de oudere "ESPAsyncTCP" fork) |
+| `Async TCP` (ESP32Async, ESP32-C3) | 3.6.1 | Library Manager |
+| `WiFiManager` (tzapu) | 2.0.17 | Library Manager |
+| `PubSubClient` | 2.8 | Library Manager |
+| `ArduinoJson` | 7.2.1 | Library Manager |
+| `ArduinoOTA`, `LittleFS`, `EEPROM` | — | ingebouwd in de core |
 
 ---
 
@@ -798,6 +800,22 @@ automation:
 ```
 
 > Controleer de entity-namen onder *Instellingen → Apparaten → P1 Meter*. Met een ESP32-C3 kan de ESP de check later zelf doen en met één klik installeren; voor de ESP8266 is dit de manier.
+
+## Tests
+
+`tests/` bevat tests die op een gewone computer draaien (g++ en Python 3). Ze gebruiken de echte functies uit de firmware en controleren:
+
+- de uitlezing van een Nederlands en een Belgisch telegram (alle waarden, capaciteitstarief, gas)
+- CRC: beschadigde telegrammen worden geteld en overgeslagen, lange regels houden de CRC geldig
+- de DSMR netwerkpoort en het ruwe telegram: byte voor byte gelijk aan wat de meter stuurt
+- de crash bewaking (crash-reeks, veilige modus, herstart, stabiel)
+- de apparaat identiteit (bestaande installatie houdt haar naam, nieuwe krijgt een unieke)
+
+```bash
+python3 tests/run_tests.py
+```
+
+De GitHub Action draait de tests bij elke push, vóór het compileren. Faalt een test, dan wordt er niet gebouwd en geen release gemaakt.
 
 ## Een release maken
 
