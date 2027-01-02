@@ -1,10 +1,11 @@
 # Genereert de P1 meter PCB v2 als KiCad 7 bord (footprints, nets, sporen, GND-vlakken).
-# Gebruik (met KiCad 7 geïnstalleerd): python3 generate_pcb.py p1meter-v2.kicad_pcb
-import sys, pcbnew
+import sys, os, pcbnew
 from pcbnew import VECTOR2I, FromMM as MM
 
 OUT = sys.argv[1]
 L = "/usr/share/kicad/footprints/"
+P1LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "P1meter.pretty")
+LCSC = {}  # ref -> LCSC nummer (JLCPCB montage)
 W, H = 52.0, 50.0
 
 b = pcbnew.BOARD()
@@ -23,13 +24,18 @@ def net(name):
 def P(x, y): return VECTOR2I(MM(x), MM(y))
 
 def fp(lib, name, ref, val, x, y, rot=0, padnets=None, hide_val=True):
-    f = pcbnew.FootprintLoad(L + lib + ".pretty", name); f.SetFPID(pcbnew.LIB_ID(lib, name))
+    f = pcbnew.FootprintLoad(P1LIB if lib == "P1meter" else L + lib + ".pretty", name); f.SetFPID(pcbnew.LIB_ID(lib, name))
     f.SetReference(ref); f.SetValue(val)
     b.Add(f)
     f.SetOrientationDegrees(rot)
     f.SetPosition(P(x, y))
     if hide_val: f.Value().SetVisible(False)
     f.Reference().SetTextSize(P(1.0, 1.0)); f.Reference().SetTextThickness(MM(0.15))
+    # opruimen: piepkleine markeringsrondjes en opdruk buiten de bordrand
+    for g in list(f.GraphicalItems()):
+        if g.GetLayer() == pcbnew.F_SilkS and g.GetClass() in ("FP_SHAPE", "PCB_SHAPE", "MGRAPHIC"):
+            if g.GetShape() == pcbnew.SHAPE_T_CIRCLE and g.GetRadius() < MM(0.2): g.SetLayer(pcbnew.Dwgs_User); continue
+            if min(g.GetStart().x, g.GetEnd().x) < MM(0.4): g.SetLayer(pcbnew.Dwgs_User)
     for p in f.Pads():
         n = (padnets or {}).get(p.GetNumber())
         if n: p.SetNet(net(n))
@@ -73,27 +79,30 @@ line(r, 0, W - r, 0, E, 0.1); line(W, r, W, H - r, E, 0.1); line(W - r, H, r, H,
 arc(W - r, r, W - r, 0, 90); arc(W - r, H - r, W, H - r, 90); arc(r, H - r, r, H, 90); arc(r, r, 0, r, 90)
 
 # ---------- onderdelen ----------
-# USB-C (alleen voeding), opening naar links, "PCB Edge" lijn op x=0
+# Alle gemonteerde onderdelen gebruiken de footprint van het JLCPCB/LCSC onderdeel (EasyEDA), zodat
+# positie en rotatie in het montagebestand (CPL) kloppen.
+# USB-C (alleen voeding), opening naar links, steekt ~1 mm over de rand
 USB_CY = 13.0
-J2 = fp("Connector_USB", "USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal", "J2", "USB-C 5V",
-        2.825, USB_CY, -90, {"A9": "VBUS", "B9": "VBUS", "A5": "CC1", "B5": "CC2", "A12": "GND", "B12": "GND", "S1": "GND"})
+J2 = fp("P1meter", "USB-C_6P_C456012", "J2", "USB-C 5V",
+        3.63, USB_CY, -90, {"A9": "VBUS", "B9": "VBUS", "A5": "CC1", "B5": "CC2", "A12": "GND", "B12": "GND", "7": "GND"})
 # RJ12 (P1), opening naar links
-J1 = fp("Connector_RJ", "RJ12_Amphenol_54601-x06_Horizontal", "J1", "RJ12 P1",
-        17.3, 31.55, -90, {"1": "P1_5V", "2": "+5V", "3": "GND", "5": "DATA", "6": "GND"})
-# Module: rijen horizontaal, antenne naar rechts (steekt buiten het bord)
-U1 = fp("Module", "WEMOS_D1_mini_light", "U1", "D1 mini / C3 mini",
-        49.78, 13.57, -90, {"8": "+3V3", "9": "+5V", "10": "GND", "15": "DATA"})
-D2 = fp("Diode_SMD", "D_SMA", "D2", "SS14", 12.5, 17.0, 180, {"1": "+5V", "2": "VBUS"})
-D1 = fp("Diode_SMD", "D_SMA", "D1", "SS14", 21.0, 31.0, -90, {"1": "+5V", "2": "P1_5V"})
-C1 = fp("Capacitor_THT", "CP_Radial_D8.0mm_P3.50mm", "C1", "470uF 10V", 20.25, 22.6, 180, {"1": "+5V", "2": "GND"})
-C2 = fp("Capacitor_SMD", "C_0805_2012Metric", "C2", "100nF", 28.0, 39.3, 0, {"1": "+5V", "2": "GND"})
-R1 = fp("Resistor_SMD", "R_0805_2012Metric", "R1", "10k", 45.0, 31.0, 90, {"1": "+3V3", "2": "DATA"})
-R2 = fp("Resistor_SMD", "R_0805_2012Metric", "R2", "5k1", 10.9, 11.7, 0, {"1": "CC1", "2": "GND"})
-R3 = fp("Resistor_SMD", "R_0805_2012Metric", "R3", "5k1", 10.9, 14.3, 0, {"1": "CC2", "2": "GND"})
-U1.SetFPID(pcbnew.LIB_ID("P1meter", "WEMOS_D1_mini_headers"))
-for g in list(U1.GraphicalItems()):
-    if g.GetLayer() in (pcbnew.F_CrtYd, pcbnew.F_SilkS) and g.GetClass() != "PCB_TEXT" or (g.GetClass()=="PCB_TEXT" and g.GetLayer()==pcbnew.F_SilkS):
-        U1.Remove(g)
+J1 = fp("P1meter", "RJ12_6P6C_C3097716", "J1", "RJ12 P1",
+        15.5, 34.5, 0, {"1": "P1_5V", "2": "+5V", "3": "GND", "5": "DATA", "6": "GND"})
+# Module op twee vrouwelijke headers: J3 = rij RST..3V3 (boven), J4 = rij TX..5V (onder)
+HX = 40.89
+J3 = fp("P1meter", "Header_1x8_F_C27438", "J3", "Header 1x8", HX, 13.57, 0, {"1": "+3V3"})
+J4 = fp("P1meter", "Header_1x8_F_C27438", "J4", "Header 1x8", HX, 36.43, 0, {"1": "+5V", "2": "GND", "7": "DATA"})
+D2 = fp("P1meter", "SMA_C2480", "D2", "SS14", 12.5, 17.0, 180, {"1": "+5V", "2": "VBUS"})
+D1 = fp("P1meter", "SMA_C2480", "D1", "SS14", 21.0, 31.0, -90, {"1": "+5V", "2": "P1_5V"})
+C1 = fp("P1meter", "CP_D8.0_P3.50_C2943989", "C1", "470uF 16V", 18.5, 22.6, 180, {"1": "+5V", "2": "GND"})
+C2 = fp("P1meter", "C0805_LCSC", "C2", "100nF", 28.0, 39.9, 0, {"1": "+5V", "2": "GND"})
+R1 = fp("P1meter", "R0805_LCSC", "R1", "10k", 45.0, 31.0, 90, {"1": "+3V3", "2": "DATA"})
+R2 = fp("P1meter", "R0805_LCSC", "R2", "5k1", 10.9, 11.7, 0, {"1": "CC1", "2": "GND"})
+R3 = fp("P1meter", "R0805_LCSC", "R3", "5k1", 10.9, 14.3, 0, {"1": "CC2", "2": "GND"})
+LCSC.update({"J1": "C3097716", "J2": "C456012", "J3": "C27438", "J4": "C27438", "D1": "C2480", "D2": "C2480",
+             "C1": "C2943989", "C2": "C49678", "R1": "C17414", "R2": "C27834", "R3": "C27834"})
+for ref, code in LCSC.items():
+    f = b.FindFootprintByReference(ref); f.SetProperty("LCSC", code)
 for i, (hx, hy) in enumerate([(3.5, 3.5), (48.5, 3.5), (3.5, 46.5), (48.5, 46.5)]):
     h = fp("MountingHole", "MountingHole_3.2mm_M3", f"H{i+1}", "M3", hx, hy)
     h.Reference().SetVisible(False)
@@ -101,9 +110,9 @@ for i, (hx, hy) in enumerate([(3.5, 3.5), (48.5, 3.5), (3.5, 46.5), (48.5, 46.5)
 # referentieteksten op handige plekken
 def refat(f, x, y, rot=0):
     f.Reference().SetPosition(P(x, y)); f.Reference().SetTextAngleDegrees(rot)
-refat(J2, 4.0, 6.2); refat(J1, 9.5, 43.3); refat(D2, 17.2, 16.2); refat(D1, 25.0, 31.0, 90)
-refat(C1, 13.2, 22.6, 90); refat(C2, 28.0, 41.0); refat(R1, 43.2, 31.0, 90)
-refat(R2, 14.9, 11.7); refat(R3, 14.9, 14.3); refat(U1, 40.5, 9.5)
+refat(J2, 4.0, 6.2); refat(J1, 9.5, 42.6); refat(D2, 17.2, 16.2); refat(D1, 25.0, 31.0, 90)
+refat(C1, 13.2, 22.6, 90); refat(C2, 25.0, 40.0, 90); refat(R1, 42.5, 31.0, 90)
+refat(R2, 14.9, 11.7); refat(R3, 14.9, 14.3); refat(J3, 40.9, 10.0); refat(J4, 40.9, 40.2)
 
 pp = lambda f, n: padpos(f, n)
 
@@ -120,7 +129,7 @@ track([a5, (8.6, a5[1]), (9.4, 11.7), pp(R2, "1")], "CC1", 0.25)
 track([b5, (8.6, b5[1]), (9.4, 14.3), pp(R3, "1")], "CC2", 0.25)
 # GND via's bij SMD GND-pads
 for (x, y), pad in [((7.2, 9.3), pp(J2, "B12")), ((7.2, 16.7), pp(J2, "A12")),
-                    ((13.1, 11.7), pp(R2, "2")), ((13.1, 14.3), pp(R3, "2")), ((30.2, 40.4), pp(C2, "2"))]:
+                    ((13.1, 11.7), pp(R2, "2")), ((13.1, 14.3), pp(R3, "2")), ((30.3, 41.0), pp(C2, "2"))]:
     track([pad, (x, y)], "GND", 0.4); via(x, y, "GND")
 
 # 5V: D2 kathode -> verzamelpunt x=21 -> D1 kathode; C1+ ; RTS ; module 5V ; C2
@@ -129,7 +138,7 @@ track([k2, (21.0, k2[1]), (21.0, k1[1])], "+5V", 1.0)
 track([c1p, (21.0, c1p[1])], "+5V", 1.0)
 rts = pp(J1, "2")
 track([rts, (rts[0], 28.6), (21.0, 28.6)], "+5V", 0.6)
-p9 = pp(U1, "9")
+p9 = pp(J4, "1")
 track([(21.0, 27.6), (23.8, 27.6), (23.8, p9[1]), p9], "+5V", 1.0)
 c2p = pp(C2, "1")
 track([c2p, (c2p[0], p9[1])], "+5V", 0.6)
@@ -137,7 +146,7 @@ track([c2p, (c2p[0], p9[1])], "+5V", 0.6)
 j1p1, a1 = pp(J1, "1"), pp(D1, "2")
 track([j1p1, (19.2, j1p1[1]), (a1[0], a1[1] - 0.15), a1], "P1_5V", 0.8)
 # DATA: RJ12 pin 5 -> RX ; pull-up R1 -> 3V3
-j1p5, rx, r1d, r1v, p8 = pp(J1, "5"), pp(U1, "15"), pp(R1, "2"), pp(R1, "1"), pp(U1, "8")
+j1p5, rx, r1d, r1v, p8 = pp(J1, "5"), pp(J4, "7"), pp(R1, "2"), pp(R1, "1"), pp(J3, "1")
 track([j1p5, (19.5, j1p5[1] + 2.2), (19.5, 42.5), (rx[0], 42.5), rx], "DATA", 0.3)
 track([r1d, (rx[0], r1d[1] + (rx[0] - r1d[0])), rx], "DATA", 0.3)
 track([p8, (p8[0], r1v[1] - (r1v[0] - p8[0])), r1v], "+3V3", 0.4)
@@ -173,12 +182,12 @@ text("USB-C", 9.0, 7.0, 0.9, thick=0.15); text("5V", 9.0, 8.3, 0.9, thick=0.15)
 text("P1", 4.5, 26.2, 1.2, bold=True, thick=0.22)
 text("ANTENNE →", 44.0, 25.0, 1.0, thick=0.15)
 text("USB ←", 27.5, 25.0, 0.9, thick=0.15)
-for num, lab in [("9", "5V"), ("10", "G"), ("15", "RX"), ("16", "TX")]:
-    x, y = pp(U1, num); text(lab, x, y - 2.1, 0.8, thick=0.13)
-for num, lab in [("8", "3V3"), ("1", "RST")]:
-    x, y = pp(U1, num); text(lab, x, y + 2.1, 0.8, thick=0.13)
+for num, lab in [("1", "5V"), ("2", "G"), ("7", "RX"), ("8", "TX")]:
+    x, y = pp(J4, num); text(lab, x, y - 2.3, 0.8, thick=0.13)
+for num, lab in [("1", "3V3"), ("8", "RST")]:
+    x, y = pp(J3, num); text(lab, x, y + 2.3, 0.8, thick=0.13)
 # module-omtrek (rechts loopt de module door over de rand: antenne)
-mx0, my0, mx1, my1 = 23.5, 12.2, 51.6, 37.8
+mx0, my0, mx1, my1 = 23.5, 11.6, 51.6, 38.4
 line(mx0, my0, mx1, my0); line(mx0, my1, mx1, my1); line(mx0, my0, mx0, my1)
 text("D1 mini / C3 mini", 37.5, 20.5, 1.2, thick=0.2)
 # achterkant
@@ -195,12 +204,16 @@ b2.Save(OUT)
 import os, json
 d = os.path.dirname(os.path.abspath(OUT)); base = os.path.splitext(os.path.basename(OUT))[0]
 os.makedirs(d + "/P1meter.pretty", exist_ok=True)
+done = set()
 for f in b2.GetFootprints():
-    if f.GetReference() == "U1":
-        g = pcbnew.FOOTPRINT(f); g.SetPosition(P(0, 0)); g.SetOrientationDegrees(0)
-        for p in g.Pads(): p.SetNetCode(0)
-        g.SetReference("REF**"); g.SetValue("WEMOS_D1_mini_headers")
-        pcbnew.FootprintSave(d + "/P1meter.pretty", g)
+    if f.GetFPID().GetLibNickname().wx_str() != "P1meter": continue
+    nm = f.GetFPID().GetLibItemName().wx_str()
+    if nm in done: continue
+    done.add(nm)
+    g = pcbnew.FOOTPRINT(f); g.SetOrientationDegrees(0); g.SetPosition(P(0, 0))
+    for p in g.Pads(): p.SetNetCode(0)
+    g.SetReference("REF**"); g.SetValue(nm)
+    pcbnew.FootprintSave(d + "/P1meter.pretty", g)
 libs = sorted({f.GetFPID().GetLibNickname().wx_str() for f in b2.GetFootprints()})
 with open(d + "/fp-lib-table", "w") as t:
     t.write("(fp_lib_table\n  (version 7)\n")

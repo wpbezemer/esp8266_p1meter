@@ -16,9 +16,9 @@ Bord **52 × 50 mm**, 2 lagen, 4× M3. De antenne van de module steekt ~6 mm ove
 |---|---|
 | [`gerbers/p1meter-v2-gerbers.zip`](gerbers/p1meter-v2-gerbers.zip) | **Direct bestellen** bij JLCPCB, PCBWay, Aisler enz. |
 | [`kicad/p1meter-v2.kicad_pcb`](kicad/p1meter-v2.kicad_pcb) | Het ontwerp, om te openen in **EasyEDA Pro** of KiCad (7 of nieuwer) |
-| [`kicad/P1meter.pretty`](kicad/P1meter.pretty) | Footprint van de module op headers (zit ook al in het bord) |
-| [`p1meter-v2-bom.csv`](p1meter-v2-bom.csv) | Onderdelenlijst |
-| [`p1meter-v2-cpl.csv`](p1meter-v2-cpl.csv) | Posities van de SMD-onderdelen, alleen als je JLCPCB laat monteren |
+| [`kicad/P1meter.pretty`](kicad/P1meter.pretty) | Footprints van de JLCPCB/LCSC-onderdelen (zitten ook al in het bord) |
+| [`p1meter-v2-bom.csv`](p1meter-v2-bom.csv) | Onderdelenlijst met LCSC-nummers (BOM voor JLCPCB-montage) |
+| [`p1meter-v2-cpl.csv`](p1meter-v2-cpl.csv) | Posities en rotaties van **alle** onderdelen (CPL voor JLCPCB-montage) |
 | [`kicad/generate_pcb.py`](kicad/generate_pcb.py) | Script dat het bord maakt (KiCad 7 Python); voor wie iets wil aanpassen |
 
 ## Bestellen (zonder EasyEDA)
@@ -26,6 +26,34 @@ Bord **52 × 50 mm**, 2 lagen, 4× M3. De antenne van de module steekt ~6 mm ove
 1. Ga naar [jlcpcb.com](https://jlcpcb.com) → **Order now** → **Add gerber file** → kies `p1meter-v2-gerbers.zip`.
 2. De afmetingen (52 × 50 mm) en 2 lagen worden automatisch herkend. Laat de rest op standaard staan (1,6 mm, HASL). Kleur naar keuze.
 3. 5 stuks kosten een paar euro plus verzending.
+
+## Volledig laten monteren bij JLCPCB
+
+Alle onderdelen op het bord zijn JLCPCB-onderdelen met hun eigen footprint, dus JLCPCB kan het bord **helemaal** monteren. Jij steekt daarna alleen de module in de headers.
+
+1. Upload `p1meter-v2-gerbers.zip` (zie hierboven) en zet onderaan **PCB Assembly** aan.
+2. Kies **Standard** PCBA (niet *Economic*): de RJ12, USB-C-behuizingspinnen, elco en headers zijn doorsteekonderdelen (THT). Kant: **Top**. Aantal: 2 of 5.
+3. **Next** → upload `p1meter-v2-bom.csv` als BOM en `p1meter-v2-cpl.csv` als CPL.
+4. JLCPCB koppelt elk onderdeel via het LCSC-nummer. Controleer of alle 8 regels een **vinkje** hebben en op voorraad zijn. Is er één uitverkocht, kies dan een gelijk onderdeel met **dezelfde footprint**.
+5. Kijk in de **preview** of alles goed staat. Let vooral op:
+   - **D1 en D2**: de streep (kathode) moet aan de kant van de `+5V` staan, zoals op de opdruk.
+   - **C1**: de `+` van de elco bij de `+` op de opdruk.
+   - **J1 (RJ12)** en **J2 (USB-C)**: de opening naar de linkerrand.
+   Staat er een verkeerd, draai hem dan in de preview in stappen van 90°.
+6. Bestel. De **module** (D1 mini of C3 mini) zit er niet bij: die koop je los en steek je in J3 en J4.
+
+| Ref | Onderdeel | LCSC | Soort bij JLCPCB |
+|---|---|---|---|
+| J1 | RJ12 6P6C haaks, 5301-6P6C | [C3097716](https://jlcpcb.com/partdetail/C3097716) | Extended, THT |
+| J2 | USB-C 6P (alleen voeding) | [C456012](https://jlcpcb.com/partdetail/C456012) | Extended, SMD |
+| J3, J4 | Vrouwelijke header 1×8, 2,54 mm, 8,5 mm hoog | [C27438](https://jlcpcb.com/partdetail/C27438) | Extended, THT |
+| C1 | Elco 470 µF 16 V, Ø 8 × 12 mm, 3,5 mm steek | [C2943989](https://jlcpcb.com/partdetail/C2943989) | Extended, THT |
+| C2 | 100 nF 0805 | [C49678](https://jlcpcb.com/partdetail/C49678) | Basic |
+| D1, D2 | SS14 Schottky (SMA) | [C2480](https://jlcpcb.com/partdetail/C2480) | Basic |
+| R1 | 10 kΩ 0805 | [C17414](https://jlcpcb.com/partdetail/C17414) | Basic |
+| R2, R3 | 5,1 kΩ 0805 | [C27834](https://jlcpcb.com/partdetail/C27834) | Basic |
+
+Voorraad gecontroleerd op 2 januari 2027: alle onderdelen ruim op voorraad. *Extended*-onderdelen kosten bij JLCPCB een kleine eenmalige toeslag per soort (4 soorten).
 
 ## Openen in EasyEDA
 
@@ -81,19 +109,19 @@ Er is geen apart schema-bestand. Het schema staat hieronder; alle verbindingen (
 
 ## Onderdelen (BOM)
 
-| Ref | Onderdeel | Waarde / type | LCSC (controleer) |
+| Ref | Onderdeel | Waarde / type | LCSC |
 |---|---|---|---|
-| U1 | Wemos D1 mini **of** LOLIN C3 mini | D1 mini **v3/v4 met 4 MB flash** (niet de *Lite*) | — |
-| U1 | 2× vrouwelijke header | 1×8, 2,54 mm, **8,5 mm hoog** | — |
-| J1 | RJ12 jack | 6P6C, haaks, THT (Amphenol 54601-906 of gelijk) | — |
-| J2 | USB-C, **alleen voeding** | 6-pins, GCT USB4125 of gelijk | — |
+| — | Wemos D1 mini **of** LOLIN C3 mini | D1 mini **v3/v4 met 4 MB flash** (niet de *Lite*) | los kopen |
+| J3, J4 | 2× vrouwelijke header | 1×8, 2,54 mm, **8,5 mm hoog** | C27438 |
+| J1 | RJ12 jack | 6P6C, haaks, THT (5301-6P6C) | C3097716 |
+| J2 | USB-C, **alleen voeding** | 6-pins SMD, TYPE-C 6P | C456012 |
 | D1, D2 | Schottky diode | SS14 (SMA) | C2480 |
-| C1 | Elco | 470 µF / 10 V (of 16 V), low-ESR, Ø 8 mm, 3,5 mm steek | — |
+| C1 | Elco | 470 µF / 16 V, Ø 8 mm, 3,5 mm steek, 12 mm hoog | C2943989 |
 | C2 | Keramisch | 100 nF, 0805 | C49678 |
 | R1 | Weerstand | 10 kΩ, 0805 | C17414 |
 | R2, R3 | Weerstand | **5,1 kΩ**, 0805 | C27834 |
 
-Alles is goed met de hand te solderen. De LCSC-nummers zijn veelgebruikte basisonderdelen; controleer ze bij het bestellen.
+Alles is ook goed met de hand te solderen. De footprints zijn precies die van deze LCSC-onderdelen; een ander merk RJ12 of USB-C past meestal **niet**.
 
 ## Indeling
 
