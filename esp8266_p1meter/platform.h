@@ -11,6 +11,7 @@
   #define P1_CHIP_NAME  "ESP8266"
   // P1 data op de hardware UART RX pin (GPIO3), signaal geïnverteerd via het UART register
   #define P1Serial      Serial
+  #define WIFI_OPEN_AUTH ENC_TYPE_NONE
 
   inline uint32_t chipId()          { return ESP.getChipId(); }
   inline uint32_t flashRealSize()   { return ESP.getFlashChipRealSize(); }
@@ -34,6 +35,7 @@
   // P1 data op een eigen UART (Serial1) met inversie in hardware; USB blijft vrij voor
   // flashen en debug. Pin: zie P1_RX_PIN in variables.h.
   #define P1Serial      Serial1
+  #define WIFI_OPEN_AUTH WIFI_AUTH_OPEN
 
   // ESP32 Print kent geen printf_P; PSTR is daar een gewone string
   #ifndef printf_P

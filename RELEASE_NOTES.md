@@ -6,6 +6,13 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 - **minor** (2.8 → 2.9): nieuwe functie
 - **major** (2 → 3): niet compatibel met de vorige versie (bijv. andere instellingen of MQTT topics)
 
+## 2.14.0
+
+- **WiFi instellen vanaf de installatiepagina (Improv Serial):** direct na het installeren kies je je WiFi netwerk op dezelfde pagina; geen gewissel meer naar het `ESP…` netwerk. De pagina linkt daarna naar de instellingen voor MQTT
+- Alleen actief bij het opstarten zonder opgeslagen WiFi; na 20 seconden zonder contact start het setup netwerk als reserve
+- ESP8266: de UART wordt pas na het WiFi deel geïnverteerd voor de P1 meter; ESP32-C3: Improv via de ingebouwde USB
+- Tests: Improv protocol (35 controles)
+
 ## 2.13.0
 
 - **Unieke naam per apparaat**, zodat meerdere P1 meters in één netwerk elkaar niet storen (MQTT client id, `.local` adres, Arduino OTA, Home Assistant apparaat en unique_id's)

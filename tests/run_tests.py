@@ -17,6 +17,7 @@ INO = read('esp8266_p1meter.ino')
 SETTINGS = read('settings.h')
 VARIABLES = read('variables.h')
 CRASHGUARD = read('crashguard.h')
+IMPROV = read('improv.h')
 
 def between(text, start, end, include_end=False):
     i = text.index(start)
@@ -61,10 +62,14 @@ def gen_identity():
         function(INO, 'void identitySetup('),
     ])
 
+def gen_improv():
+    return IMPROV.replace('#pragma once', '')
+
 TESTS = {
     'test_parse.cpp': gen_parse,
     'test_crashguard.cpp': gen_crashguard,
     'test_identity.cpp': gen_identity,
+    'test_improv.cpp': gen_improv,
 }
 
 def main():

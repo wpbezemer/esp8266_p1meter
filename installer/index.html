@@ -49,14 +49,14 @@ a{color:var(--acc)}
 
   <h2>Zo werkt het</h2>
   <ol>
-    <li>Sluit de D1 mini met USB aan op je computer. <b>De P1 kabel nog niet aansluiten.</b></li>
-    <li>Klik op <b>Installeren op D1 mini</b> en kies de seriële poort (meestal "USB-SERIAL CH340").</li>
-    <li>Bij een nieuwe installatie: kies <b>wissen</b>. Bij een update via USB: niet wissen, dan blijven WiFi en MQTT instellingen bewaard.</li>
-    <li>Wacht tot de installatie klaar is (ongeveer een minuut).</li>
-    <li><b>Haal de USB-kabel er even uit</b> en sluit hem weer aan, of sluit de D1 mini aan op de meter. Zie de opmerking hieronder.</li>
-    <li>Verbind met je telefoon met het WiFi netwerk <code>ESP…</code> (of <code>P1meter-…</code>). Vul je WiFi en MQTT gegevens in en sla op.</li>
-    <li>Open daarna <code>http://p1meter.local/</code> of het IP-adres van de ESP voor het dashboard.</li>
+    <li>Sluit de D1 mini of C3 mini met USB aan op je computer. <b>De P1 kabel nog niet aansluiten.</b></li>
+    <li>Klik op <b>Installeren</b> en kies de seriële poort (bijvoorbeeld "USB-SERIAL CH340" of "USB JTAG/serial").</li>
+    <li>Bij een nieuwe installatie: kies <b>wissen</b>. Bij een update via USB: niet wissen, dan blijven je instellingen bewaard.</li>
+    <li>Na de installatie vraagt deze pagina om <b>verbinding te maken met WiFi</b>: kies je netwerk en vul het wachtwoord in.</li>
+    <li>Klik daarna op de link naar de P1 meter en vul op de instellingenpagina je <b>MQTT gegevens</b> in (of zet de DSMR netwerkpoort aan).</li>
+    <li><b>Haal de USB kabel er even uit</b> en sluit de P1 meter aan op de meter. Zie de opmerking hieronder.</li>
   </ol>
+  <p>Lukt het WiFi instellen hier niet? Dan start de P1 meter na 20 seconden een eigen WiFi netwerk <code>ESP…</code> (of <code>P1meter-…</code>); verbind daarmee met je telefoon en vul WiFi en MQTT daar in.</p>
 
   <div class="note"><b>Na installeren via USB één keer de stroom eraf.</b> De ESP8266 onthoudt na een USB-installatie de "flash-modus". Zonder stroomonderbreking blijft de eerste herstart op afstand (na een update of <code>/restart</code>) hangen. Daarna zijn alle updates via <code>/update</code> veilig.</div>
 

@@ -119,7 +119,11 @@ Gebruik een **10kΩ pull-up weerstand** tussen 3.3V en de DATA (RXD) pin van de 
 
 ### Via de browser (aanbevolen)
 
-Open **https://wpbezemer.github.io/esp8266_p1meter/** in Chrome of Edge op een computer, sluit de D1 mini met USB aan en klik op **Installeren**. Geen Arduino IDE of libraries nodig. Daarna één keer de stroom eraf en verbinden met het setup netwerk `ESP…` om WiFi en MQTT in te vullen.
+Open **https://wpbezemer.github.io/esp8266_p1meter/** in Chrome of Edge op een computer, sluit de D1 mini (of C3 mini) met USB aan en klik op **Installeren**. Geen Arduino IDE of libraries nodig.
+
+Direct na de installatie vraagt de pagina om **verbinding te maken met WiFi** (Improv): kies je netwerk, vul het wachtwoord in, en klik op de link naar de P1 meter om MQTT in te stellen. Haal daarna één keer de stroom eraf voordat je hem aan de meter hangt.
+
+Lukt het WiFi instellen via de pagina niet, dan start de P1 meter na 20 seconden het setup netwerk `ESP…` als reserve.
 
 ### Arduino IDE
 

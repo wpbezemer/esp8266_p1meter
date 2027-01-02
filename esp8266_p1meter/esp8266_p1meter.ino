@@ -279,6 +279,9 @@ void identitySetup(bool hadSettings) {
     }
 }
 
+// WiFi instellen via USB vanaf de installatiepagina (gebruikt deviceName hierboven)
+#include "improv.h"
+
 // CSRF: acties die iets wijzigen moeten de header "X-P1-Request" meesturen. Een andere
 // website kan die header niet toevoegen (de browser blokkeert dat zonder CORS toestemming),
 // dus een kwaadaardige pagina kan de P1 meter niet via je browser aansturen. De eigen
@@ -1630,18 +1633,14 @@ void setup() {
 #else
     // Eigen UART op P1_RX_PIN, signaal geïnverteerd door de UART zelf; geen TX nodig
     P1Serial.begin(BAUD_RATE, SERIAL_8N1, P1_RX_PIN, -1, true);
-  #if DEBUG
-    Serial.begin(115200);   // USB: debug uitvoer kan terwijl de P1 kabel aangesloten is
-  #endif
+    Serial.begin(115200);   // USB: Improv (WiFi instellen) en debug, ook met de P1 kabel aangesloten
 #endif
     P1Serial.setTimeout(200);   // een regel komt binnen ~10 ms; voorkomt 1 s blokkeren
     DEBUG_PRINTLN("");
     DEBUG_PRINTLN("P1 Meter firmware v" APPVERSION " - starting up...");
     DEBUG_PRINTLN("Swapping UART0 RX to inverted");
-#if defined(ESP8266)
-    Serial.flush();
-    USC0(UART0) = USC0(UART0) | BIT(UCRXI);
-#endif
+    // ESP8266: de RX inversie voor de P1 meter pas aanzetten na het WiFi deel, zodat de
+    // installatiepagina via dezelfde (niet geïnverteerde) UART WiFi kan instellen (Improv).
     DEBUG_PRINTLN("Serial port is ready to recieve.");
     pinMode(LED_BUILTIN, OUTPUT);
     ticker.attach(0.6, tick);
@@ -1707,6 +1706,12 @@ void setup() {
         while (WiFi.status() != WL_CONNECTED && millis() - t0 < 30000) delay(250);
     }
 
+    // Nog geen WiFi opgeslagen? Eerst via de USB kabel (Improv, installatiepagina) proberen;
+    // lukt dat niet binnen 20 s, dan volgt het setup netwerk hieronder.
+    if (WiFi.status() != WL_CONNECTED && !wifiManager.getWiFiIsSaved()) {
+        improvProvision();
+    }
+
     // Setup access point (bij geen WiFi): optioneel met wachtwoord, zodat niet iedereen
     // in de buurt je WiFi/MQTT kan wijzigen als je router even uit staat.
     bool wifiOk;
@@ -1741,6 +1746,13 @@ void setup() {
         EEPROM.commit();
         DEBUG_PRINTLN(F("Config opgeslagen in EEPROM"));
     }
+
+#if defined(ESP8266)
+    // Nu pas de UART inverteren voor het P1 signaal; wat er tot nu toe binnenkwam weggooien
+    Serial.flush();
+    USC0(UART0) = USC0(UART0) | BIT(UCRXI);
+    while (Serial.available()) Serial.read();
+#endif
 
     DEBUG_PRINTLN(F("Connected to WIFI..."));
     ticker.detach();
