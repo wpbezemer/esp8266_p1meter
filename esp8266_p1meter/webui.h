@@ -53,6 +53,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 </style></head><body>
 <header><div class="hw"><div class="brand">P1 Meter <small id="ver"></small></div>
 <nav><a href="/" data-v="dash">Dashboard</a><a href="/info" data-v="info">Info</a><a href="/settings" data-v="settings">Instellingen</a><a href="/files" data-v="files">Bestanden</a><a href="/update" data-v="update">Update</a></nav></div></header>
+<div id="noauth" class="hide" style="background:var(--warn);color:#fff;text-align:center;padding:8px 16px;font-weight:500">Geen wachtwoord ingesteld: iedereen in je netwerk kan de P1 meter aanpassen. <a href="/settings" style="color:#fff">Stel een wachtwoord in</a></div>
 <div id="upd" class="hide" style="background:var(--acc);color:#fff;text-align:center;padding:8px 16px;font-weight:500">Nieuwe firmware <span id="updv"></span> beschikbaar. <a href="/update" style="color:#fff">Bekijk en installeer</a></div>
 <div id="safe" class="hide" style="background:var(--bad);color:#fff;text-align:center;padding:8px 16px;font-weight:500">Veilige modus — na herhaalde crashes staan P1 uitlezing en MQTT data uit. <a href="/info" style="color:#fff">Details</a></div>
 <main id="app"></main>
@@ -60,7 +61,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 const $=s=>document.querySelector(s);
 const app=$('#app');
 let timer=null,busy=false;
-function api(u,o){return fetch(u,o).then(r=>{const j=(r.headers.get('content-type')||'').indexOf('json')>=0;return(j?r.json():r.text()).then(d=>{if(!r.ok)throw new Error(d&&d.error?d.error:(typeof d=='string'&&d?d:'HTTP '+r.status));return d})})}
+function api(u,o){o=o||{};if(o.method&&o.method!='GET')o.headers=Object.assign({'X-P1-Request':'1'},o.headers||{});return fetch(u,o).then(r=>{const j=(r.headers.get('content-type')||'').indexOf('json')>=0;return(j?r.json():r.text()).then(d=>{if(!r.ok)throw new Error(d&&d.error?d.error:(typeof d=='string'&&d?d:'HTTP '+r.status));return d})})}
 function post(u,data){return api(u,{method:'POST',body:new URLSearchParams(data)})}
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n=(v,d)=>Number(v).toLocaleString('nl-NL',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -70,7 +71,7 @@ function mtime(t){t=String(t||'');if(!/^\d{12}[SW]?$/.test(t))return esc(t)||'�
 function age(ms){return ms<0?'nooit':ms<1000?'nu':ms<60000?Math.round(ms/1000)+' s geleden':Math.round(ms/60000)+' min geleden'}
 function every(fn,ms){clearInterval(timer);const run=()=>{if(busy||document.hidden)return;busy=true;Promise.resolve(fn()).catch(()=>{}).finally(()=>busy=false)};run();timer=setInterval(run,ms)}
 function msg(el,text,cls){el.innerHTML='<div class="msg '+(cls||'')+'">'+text+'</div>'}
-function xhrUpload(url,file,field,onProg){return new Promise((res,rej)=>{const x=new XMLHttpRequest(),fd=new FormData();fd.append(field,file,file.name);x.open('POST',url);x.upload.onprogress=e=>{if(e.lengthComputable)onProg(e.loaded/e.total)};x.onload=()=>x.status<300?res(x.responseText):rej(new Error(x.responseText||('HTTP '+x.status)));x.onerror=()=>rej(new Error('verbinding verbroken'));x.send(fd)})}
+function xhrUpload(url,file,field,onProg){return new Promise((res,rej)=>{const x=new XMLHttpRequest(),fd=new FormData();fd.append(field,file,file.name);x.open('POST',url);x.setRequestHeader('X-P1-Request','1');x.upload.onprogress=e=>{if(e.lengthComputable)onProg(e.loaded/e.total)};x.onload=()=>x.status<300?res(x.responseText):rej(new Error(x.responseText||('HTTP '+x.status)));x.onerror=()=>rej(new Error('verbinding verbroken'));x.send(fd)})}
 function waitReboot(el){let tries=0,down=false;msg(el,'Wachten tot de ESP opnieuw opstart...');const t=setInterval(()=>{tries++;fetch('/version',{cache:'no-store'}).then(r=>r.text()).then(v=>{if(down||tries>10){clearInterval(t);msg(el,'Terug online met v'+esc(v)+'. Pagina wordt herladen...','ok');setTimeout(()=>location.reload(),1500)}}).catch(()=>{down=true});if(tries>60){clearInterval(t);msg(el,'ESP reageert niet. Herlaad de pagina handmatig.','bad')}},2000)}
 
 /* ---------- Dashboard ---------- */
@@ -110,8 +111,8 @@ $('#rw').onclick=()=>{$('#rw').disabled=true;msg($('#rm'),'Wachten op volgend te
 const t=()=>fetch('/api/raw',{cache:'no-store'}).then(r=>r.text().then(x=>{if(r.status==200){$('#rm').innerHTML='';$('#rp').textContent=x;$('#rp').classList.remove('hide');$('#rc').classList.remove('hide');$('#rf').classList.remove('hide');$('#rw').disabled=false}else if(++n<30)setTimeout(t,1000);else{msg($('#rm'),'Geen geldig telegram ontvangen binnen 30 s.','bad');$('#rw').disabled=false}})).catch(e=>{msg($('#rm'),esc(e.message),'bad');$('#rw').disabled=false});t()};
 $('#rc').onclick=()=>{const x=$('#rp').textContent;(navigator.clipboard?navigator.clipboard.writeText(x):Promise.reject()).then(()=>msg($('#rm'),'Gekopieerd.','ok')).catch(()=>{const r=document.createRange();r.selectNodeContents($('#rp'));getSelection().removeAllRanges();getSelection().addRange(r)})};
 $('#rf').onclick=()=>api('/api/raw?free=1').then(()=>{$('#rp').classList.add('hide');$('#rc').classList.add('hide');$('#rf').classList.add('hide');msg($('#rm'),'Vrijgegeven.','ok')});
-$('#rb').onclick=()=>{if(!confirm('ESP herstarten? (Start in normale modus, ook vanuit veilige modus.)'))return;api('/restart').then(()=>waitReboot($('#rbm'))).catch(e=>msg($('#rbm'),esc(e.message),'bad'))};
-$('#rs').onclick=()=>{if(!confirm('Herstarten in veilige modus? P1 uitlezing en MQTT data staan dan uit tot een normale herstart.'))return;api('/restart?safe=1').then(()=>waitReboot($('#rbm'))).catch(e=>msg($('#rbm'),esc(e.message),'bad'))};
+$('#rb').onclick=()=>{if(!confirm('ESP herstarten? (Start in normale modus, ook vanuit veilige modus.)'))return;post('/restart',{}).then(()=>waitReboot($('#rbm'))).catch(e=>msg($('#rbm'),esc(e.message),'bad'))};
+$('#rs').onclick=()=>{if(!confirm('Herstarten in veilige modus? P1 uitlezing en MQTT data staan dan uit tot een normale herstart.'))return;post('/restart?safe=1',{}).then(()=>waitReboot($('#rbm'))).catch(e=>msg($('#rbm'),esc(e.message),'bad'))};
 const T=(t,rows)=>`<div class="card"><h2>${t}</h2><table>${rows.map(r=>`<tr><td class="mut">${r[0]}</td><td class="r ${r[2]||''}">${r[1]}</td></tr>`).join('')}</table></div>`;
 every(()=>api('/api/info').then(d=>{
 const q=d.rssi>-60?'goed':d.rssi>-75?'redelijk':'zwak';
@@ -132,16 +133,24 @@ app.innerHTML=`<div class="card"><h2>Algemeen</h2>
 <label>MQTT update interval (seconden, 1–3600)</label><input type="number" id="iv" min="1" max="3600">
 <div class="row"><div><div class="t">Home Assistant discovery</div><div class="s">Sensors automatisch aanmaken in Home Assistant</div></div><input type="checkbox" id="ha"></div>
 <div class="row"><div><div class="t">DSMR netwerkpoort</div><div class="s" id="dps">Ruwe telegrammen voor de DSMR integratie van Home Assistant</div></div><input type="checkbox" id="dp"></div>
-<div class="actions"><button id="s1">Opslaan</button></div><div id="m1"></div><p class="mut">Wordt direct actief, geen herstart nodig.</p></div>
+<div class="actions"><button id="s1" disabled>Opslaan</button></div><div id="m1"></div><p class="mut">Wordt direct actief, geen herstart nodig.</p></div>
 <div class="card"><h2>MQTT broker</h2>
 <label>Host</label><input type="text" id="mh" maxlength="63">
 <label>Poort</label><input type="text" id="mp" maxlength="5">
 <label>Gebruiker</label><input type="text" id="mu" maxlength="31" autocomplete="off">
 <label>Wachtwoord</label><input type="password" id="mw" maxlength="31" autocomplete="new-password" placeholder="leeg = ongewijzigd">
 <label>Root topic</label><input type="text" id="mt" maxlength="31">
-<div class="actions"><button id="s2">Opslaan en herstarten</button></div><div id="m2"></div></div>`;
-api('/api/settings').then(d=>{$('#iv').value=d.interval;$('#ha').checked=d.ha_discovery;$('#dp').checked=d.dsmr_port;$('#dps').textContent='Ruwe telegrammen op poort '+d.dsmr_port_nr+' voor de DSMR integratie van Home Assistant (verbinding: netwerk)';$('#mh').value=d.mqtt_host;$('#mp').value=d.mqtt_port;$('#mu').value=d.mqtt_user;$('#mt').value=d.mqtt_topic;if(d.mqtt_pass_set)$('#mw').placeholder='•••••• (leeg = ongewijzigd)'}).catch(e=>msg($('#m1'),esc(e.message),'bad'));
+<div class="actions"><button id="s2" disabled>Opslaan en herstarten</button></div><div id="m2"></div></div>
+<div class="card"><h2>Beveiliging</h2><p class="mut" id="pws">Laden...</p>
+<label>Nieuw wachtwoord (8–32 tekens)</label><input type="password" id="pw1" maxlength="32" autocomplete="new-password">
+<label>Herhaal wachtwoord</label><input type="password" id="pw2" maxlength="32" autocomplete="new-password">
+<div class="actions"><button id="s3" disabled>Wachtwoord opslaan</button><button class="sec" id="s4" disabled>Wachtwoord verwijderen</button></div><div id="m3"></div>
+<p class="mut">Geldt voor deze webinterface, de API en (na een herstart) Arduino OTA. Vergeten? Dan kun je de P1 meter alleen via USB opnieuw installeren met "wissen".</p></div>`;
+api('/api/settings').then(d=>{['#s1','#s2','#s3','#s4'].forEach(b=>$(b).disabled=false);$('#pws').innerHTML=d.web_pass_set?'Er is een wachtwoord ingesteld (gebruiker: <b>'+esc(d.web_user)+'</b>).':'<b style="color:var(--bad)">Geen wachtwoord ingesteld.</b> Iedereen in je netwerk kan de P1 meter aanpassen of nieuwe firmware installeren.';$('#s4').classList.toggle('hide',!d.web_pass_set);$('#iv').value=d.interval;$('#ha').checked=d.ha_discovery;$('#dp').checked=d.dsmr_port;$('#dps').textContent='Ruwe telegrammen op poort '+d.dsmr_port_nr+' voor de DSMR integratie van Home Assistant (verbinding: netwerk)';$('#mh').value=d.mqtt_host;$('#mp').value=d.mqtt_port;$('#mu').value=d.mqtt_user;$('#mt').value=d.mqtt_topic;if(d.mqtt_pass_set)$('#mw').placeholder='•••••• (leeg = ongewijzigd)'}).catch(e=>msg($('#m1'),esc(e.message),'bad'));
 $('#s1').onclick=()=>post('/api/settings',{interval:$('#iv').value,ha_discovery:$('#ha').checked?1:0,dsmr_port:$('#dp').checked?1:0}).then(()=>msg($('#m1'),'Opgeslagen.','ok')).catch(e=>msg($('#m1'),esc(e.message),'bad'));
+$('#s3').onclick=()=>{const a=$('#pw1').value,b=$('#pw2').value;if(a.length<8){msg($('#m3'),'Minimaal 8 tekens.','bad');return}if(a!==b){msg($('#m3'),'De wachtwoorden zijn niet gelijk.','bad');return}
+post('/api/settings',{web_pass:a}).then(()=>{msg($('#m3'),'Opgeslagen. Je browser vraagt nu om in te loggen (gebruiker: admin).','ok');setTimeout(()=>location.reload(),1500)}).catch(e=>msg($('#m3'),esc(e.message),'bad'))};
+$('#s4').onclick=()=>{if(!confirm('Wachtwoord verwijderen? Dan kan iedereen in je netwerk de P1 meter weer aanpassen.'))return;post('/api/settings',{web_pass:''}).then(()=>{msg($('#m3'),'Verwijderd.','ok');setTimeout(()=>location.reload(),1000)}).catch(e=>msg($('#m3'),esc(e.message),'bad'))};
 $('#s2').onclick=()=>{if(!confirm('MQTT instellingen opslaan? De ESP herstart bij wijzigingen.'))return;post('/api/settings',{mqtt_host:$('#mh').value,mqtt_port:$('#mp').value,mqtt_user:$('#mu').value,mqtt_pass:$('#mw').value,mqtt_topic:$('#mt').value}).then(d=>d.restart?waitReboot($('#m2')):msg($('#m2'),'Niets gewijzigd.','ok')).catch(e=>msg($('#m2'),esc(e.message),'bad'))};
 }
 
@@ -187,7 +196,7 @@ document.querySelector('nav').onclick=e=>{const a=e.target.closest('a');if(!a)re
 window.onpopstate=route;
 api('/version').then(v=>$('#ver').textContent='v'+v).catch(()=>{});
 // Update-balk: eerst wat Home Assistant via MQTT doorgaf, anders de browser zelf bij GitHub (6 uur onthouden)
-function updBanner(){api('/update/check').then(d=>{const show=v=>{if(v&&vcmp(v,d.current)>0){$('#updv').textContent='v'+v;$('#upd').classList.remove('hide')}};
+function updBanner(){api('/update/check').then(d=>{$('#noauth').classList.toggle('hide',d.auth!==false);const show=v=>{if(v&&vcmp(v,d.current)>0){$('#updv').textContent='v'+v;$('#upd').classList.remove('hide')}};
 if(d.latest_ha){show(d.latest_ha);return}
 let c=null;try{c=JSON.parse(localStorage.getItem('p1gh')||'null')}catch(e){}
 if(c&&Date.now()-c.t<216e5){show(c.v);return}

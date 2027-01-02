@@ -100,7 +100,8 @@ void scheduleRestart(unsigned long delayMs);
 #define EEPROM_ADDR_HA_DISCOVERY    167    // 167 (1 byte, 0/1)
 #define EEPROM_ADDR_UPDATE_INTERVAL 168    // 168-171 (4 bytes, unsigned long)
 #define EEPROM_ADDR_DSMR_PORT       172    // 172 (1 byte, 0xA5 = DSMR netwerkpoort aan; v2.7 gebruikte dit adres anders)
-// 173 was auto-update (v2.7), nu ongebruikt
+#define EEPROM_ADDR_PASS_FLAG       173    // 173 (1 byte, 0xA6 = wachtwoord hieronder is geldig)
+#define EEPROM_ADDR_WEB_PASS        174    // 174-206 (33 bytes, webwachtwoord, ook voor Arduino OTA)
 
 // * Initiate led blinker library
 Ticker ticker;
@@ -209,16 +210,47 @@ void scheduleRestart(unsigned long delayMs) {
     setRestart       = true;
 }
 
-// Optionele basic-auth (WEB_USER leeg = uit)
+// **********************************
+// * Beveiliging                    *
+// **********************************
+// Wachtwoord: ingesteld op /settings en opgeslagen in EEPROM. Zonder ingesteld wachtwoord
+// geldt WEB_PASS uit variables.h; is dat ook leeg, dan is er geen login (zoals vroeger) en
+// toont de webinterface een melding. Gebruikersnaam: WEB_USER, of "admin".
+char webPass[33] = "";
+
+const char *webUser()     { return WEB_USER[0] ? WEB_USER : "admin"; }
+const char *webPassword() { return webPass[0] ? webPass : WEB_PASS; }
+bool authEnabled()        { return webPassword()[0] != '\0'; }
+
 bool authOK(AsyncWebServerRequest *request) {
-    if (WEB_USER[0] == '\0') return true;
-    if (request->authenticate(WEB_USER, WEB_PASS)) return true;
+    if (!authEnabled()) return true;
+    if (request->authenticate(webUser(), webPassword())) return true;
     request->requestAuthentication();
     return false;
 }
 
 bool authSilent(AsyncWebServerRequest *request) {
-    return WEB_USER[0] == '\0' || request->authenticate(WEB_USER, WEB_PASS);
+    return !authEnabled() || request->authenticate(webUser(), webPassword());
+}
+
+// CSRF: acties die iets wijzigen moeten de header "X-P1-Request" meesturen. Een andere
+// website kan die header niet toevoegen (de browser blokkeert dat zonder CORS toestemming),
+// dus een kwaadaardige pagina kan de P1 meter niet via je browser aansturen. De eigen
+// webinterface stuurt de header altijd mee; voor scripts/HA: zie de README.
+#define CSRF_HEADER "X-P1-Request"
+bool csrfSilent(AsyncWebServerRequest *request) { return request->hasHeader(CSRF_HEADER); }
+bool csrfOK(AsyncWebServerRequest *request) {
+    if (csrfSilent(request)) return true;
+    request->send(403, "text/plain", "Geweigerd: header " CSRF_HEADER " ontbreekt (bescherming tegen aanvallen via andere websites).");
+    return false;
+}
+
+// Voor wijzigende acties: eerst login (indien ingesteld), dan CSRF
+bool actionOK(AsyncWebServerRequest *request) { return authOK(request) && csrfOK(request); }
+
+// Oude GET-aanroep van een actie die nu POST is
+void handleNeedsPost(AsyncWebServerRequest *request) {
+    request->send(405, "text/plain", "Gebruik POST met de header " CSRF_HEADER ": 1 (zie de README, sectie REST API).");
 }
 
 String paramValue(AsyncWebServerRequest *request, const char *name) {
@@ -291,8 +323,8 @@ void handleVersion(AsyncWebServerRequest *request) {
 }
 
 void handleRestart(AsyncWebServerRequest *request) {
-    if (!authOK(request)) return;
-    if (request->hasParam("safe")) {
+    if (!actionOK(request)) return;
+    if (hasAnyParam(request, "safe")) {
         crashguardForceSafeNextBoot();
         request->send(200, "text/plain", "Restarting in safe mode in 5 seconds...");
     } else {
@@ -304,21 +336,21 @@ void handleRestart(AsyncWebServerRequest *request) {
 }
 
 void handleHaon(AsyncWebServerRequest *request) {
-    if (!authOK(request)) return;
+    if (!actionOK(request)) return;
     request->send(200, "text/plain", "Ok - HA Discovery is on");
     setHaDOn = true;
 }
 
 void handleHaoff(AsyncWebServerRequest *request) {
-    if (!authOK(request)) return;
+    if (!actionOK(request)) return;
     request->send(200, "text/plain", "Ok - HA Discovery is off");
     setHaDOff = true;
 }
 
 void handleMQTTSettings(AsyncWebServerRequest *request) {
-    if (!authOK(request)) return;
-    if (request->hasParam("server")) {
-        strlcpy(MQTT_HOST, request->getParam("server")->value().c_str(), sizeof(MQTT_HOST));
+    if (!actionOK(request)) return;
+    if (hasAnyParam(request, "server") && paramValue(request, "server").length() > 0) {
+        strlcpy(MQTT_HOST, paramValue(request, "server").c_str(), sizeof(MQTT_HOST));
         DEBUG_PRINTF("MQTT Server updated to: %s\n", MQTT_HOST);
         write_eeprom(EEPROM_ADDR_MQTT_HOST, 64, MQTT_HOST);
         EEPROM.commit();
@@ -335,12 +367,12 @@ void handleGetInterval(AsyncWebServerRequest *request) {
 }
 
 void handleSetInterval(AsyncWebServerRequest *request) {
-    if (!authOK(request)) return;
-    if (!request->hasParam("seconds")) {
+    if (!actionOK(request)) return;
+    if (!hasAnyParam(request, "seconds")) {
         request->send(400, "text/plain", "Missing parameter: seconds (min: 1, max: 3600)");
         return;
     }
-    String secondsParam = request->getParam("seconds")->value();
+    String secondsParam = paramValue(request, "seconds");
     for (size_t i = 0; i < secondsParam.length(); i++) {
         if (!isDigit(secondsParam[i])) {
             request->send(400, "text/plain", "Invalid value: '" + secondsParam + "' is not a number.");
@@ -493,6 +525,7 @@ void handleApiSettingsGet(AsyncWebServerRequest *request) {
     resp->print(F(",\"mqtt_port\":"));  printJsonString(*resp, MQTT_PORT);
     resp->print(F(",\"mqtt_user\":"));  printJsonString(*resp, MQTT_USER);
     resp->printf_P(PSTR(",\"mqtt_pass_set\":%s"), MQTT_PASS[0] ? "true" : "false");
+    resp->printf_P(PSTR(",\"web_pass_set\":%s,\"web_user\":\"%s\""), authEnabled() ? "true" : "false", webUser());
     resp->print(F(",\"mqtt_topic\":")); printJsonString(*resp, MQTT_ROOT_TOPIC);
     resp->print('}');
     request->send(resp);
@@ -500,7 +533,7 @@ void handleApiSettingsGet(AsyncWebServerRequest *request) {
 
 // POST /api/settings — alleen meegestuurde velden worden aangepast
 void handleApiSettingsPost(AsyncWebServerRequest *request) {
-    if (!authOK(request)) return;
+    if (!actionOK(request)) return;
     bool needRestart = false;
 
     if (hasAnyParam(request, "interval")) {
@@ -508,6 +541,16 @@ void handleApiSettingsPost(AsyncWebServerRequest *request) {
         if (s < 1 || s > 3600) { request->send(400, "application/json", "{\"ok\":false,\"error\":\"interval moet 1-3600 zijn\"}"); return; }
         updateInterval = (unsigned long)s * 1000UL;
         EEPROM.put(EEPROM_ADDR_UPDATE_INTERVAL, updateInterval);
+    }
+    if (hasAnyParam(request, "web_pass")) {
+        String pw = paramValue(request, "web_pass");
+        if (pw.length() > 0 && (pw.length() < 8 || pw.length() > 32)) {
+            request->send(400, "application/json", "{\"ok\":false,\"error\":\"wachtwoord moet 8-32 tekens zijn\"}");
+            return;
+        }
+        strlcpy(webPass, pw.c_str(), sizeof(webPass));
+        write_eeprom(EEPROM_ADDR_WEB_PASS, 33, webPass);
+        EEPROM.write(EEPROM_ADDR_PASS_FLAG, webPass[0] ? 0xA6 : 0);
     }
     if (hasAnyParam(request, "dsmr_port")) {
         dsmrPortEnabled = paramValue(request, "dsmr_port") == "1";
@@ -620,7 +663,7 @@ void handleFsDownload(AsyncWebServerRequest *request) {
 }
 
 void handleFsDelete(AsyncWebServerRequest *request) {
-    if (!authOK(request)) return;
+    if (!actionOK(request)) return;
     String path = paramValue(request, "path");
     if (!sanitizePath(path) || !LittleFS.exists(path)) {
         request->send(404, "application/json", "{\"ok\":false,\"error\":\"bestand niet gevonden\"}");
@@ -637,7 +680,7 @@ void handleFsUploadChunk(AsyncWebServerRequest *request, String filename,
                          size_t index, uint8_t *data, size_t len, bool final) {
     if (index == 0) {
         fsUploadFailed = false;
-        if (!authSilent(request)) { fsUploadFailed = true; return; }
+        if (!authSilent(request) || !csrfSilent(request)) { fsUploadFailed = true; return; }
         String path = filename;
         if (!sanitizePath(path)) { fsUploadFailed = true; return; }
         if (fsUploadFile) fsUploadFile.close();
@@ -657,7 +700,7 @@ void handleFsUploadChunk(AsyncWebServerRequest *request, String filename,
 }
 
 void handleFsUploadDone(AsyncWebServerRequest *request) {
-    if (!authOK(request)) return;
+    if (!actionOK(request)) return;
     if (fsUploadFailed)
         request->send(500, "application/json", "{\"ok\":false,\"error\":\"upload mislukt (naam te lang of geen ruimte?)\"}");
     else
@@ -675,7 +718,7 @@ void handleUpdateUpload(AsyncWebServerRequest *request, String filename,
                         size_t index, uint8_t *data, size_t len, bool final) {
     if (index == 0) {
         otaUploadFailed = false;
-        if (!authSilent(request)) { otaUploadFailed = true; return; }
+        if (!authSilent(request) || !csrfSilent(request)) { otaUploadFailed = true; return; }
         DEBUG_PRINTF("OTA upload start: %s\n", filename.c_str());
         // Een eerder afgebroken upload laat de updater "running" achter (met 4 KB buffer);
         // dan zou elke nieuwe upload mislukken tot een herstart. Eerst opruimen.
@@ -711,7 +754,7 @@ void handleUpdateUpload(AsyncWebServerRequest *request, String filename,
 }
 
 void handleUpdateUploadDone(AsyncWebServerRequest *request) {
-    if (!authOK(request)) return;
+    if (!actionOK(request)) return;
     if (otaUploadFailed || Update.hasError()) {
         request->send(500, "text/plain", "Update mislukt: fout " + String(Update.getError()));
         return;
@@ -722,7 +765,9 @@ void handleUpdateUploadDone(AsyncWebServerRequest *request) {
 
 // GET /update/check - huidige versie (de versiecheck tegen GitHub doet de browser zelf)
 void handleUpdateCheck(AsyncWebServerRequest *request) {
-    String json = F("{\"success\":true,\"current\":\"" APPVERSION "\",\"repo\":\"" GITHUB_USER "/" GITHUB_REPO "\",\"platform\":\"" P1_PLATFORM "\",\"latest_ha\":\"");
+    String json = F("{\"success\":true,\"current\":\"" APPVERSION "\",\"repo\":\"" GITHUB_USER "/" GITHUB_REPO "\",\"platform\":\"" P1_PLATFORM "\",\"auth\":");
+    json += authEnabled() ? F("true") : F("false");
+    json += F(",\"latest_ha\":\"");
     json += LATEST_HA_VERSION;
     json += F("\",\"free_heap\":");
     json += ESP.getFreeHeap();
@@ -1431,7 +1476,8 @@ void save_wifi_config_callback() {
 void setup_ota() {
     ArduinoOTA.setPort(8266);
     ArduinoOTA.setHostname(HOSTNAME);
-    ArduinoOTA.setPassword(OTA_PASSWORD);
+    // Met een ingesteld webwachtwoord geldt dat ook voor Arduino OTA (pas na herstart actief)
+    ArduinoOTA.setPassword(authEnabled() ? webPassword() : OTA_PASSWORD);
     ArduinoOTA.onStart([]()    { DEBUG_PRINTLN(F("Arduino OTA: Start")); });
     ArduinoOTA.onEnd([]()      { DEBUG_PRINTLN(F("Arduino OTA: End (Running reboot)")); });
     ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
@@ -1476,12 +1522,18 @@ void setup_webserver() {
 
     // Bestaande REST API (v2.7 compatibel)
     httpRestServer.on("/version", P1_GET, handleVersion);
-    httpRestServer.on("/restart", P1_GET, handleRestart);
-    httpRestServer.on("/interval/set", P1_GET, handleSetInterval);
+    // Acties die iets wijzigen: alleen POST met de header X-P1-Request (sinds 2.12.0)
+    httpRestServer.on("/restart", P1_POST, handleRestart);
+    httpRestServer.on("/restart", P1_GET, handleNeedsPost);
+    httpRestServer.on("/interval/set", P1_POST, handleSetInterval);
+    httpRestServer.on("/interval/set", P1_GET, handleNeedsPost);
     httpRestServer.on("/interval", P1_GET, handleGetInterval);
-    httpRestServer.on("/haon", P1_GET, handleHaon);
-    httpRestServer.on("/haoff", P1_GET, handleHaoff);
-    httpRestServer.on("/mqtt", P1_GET, handleMQTTSettings);
+    httpRestServer.on("/haon", P1_POST, handleHaon);
+    httpRestServer.on("/haon", P1_GET, handleNeedsPost);
+    httpRestServer.on("/haoff", P1_POST, handleHaoff);
+    httpRestServer.on("/haoff", P1_GET, handleNeedsPost);
+    httpRestServer.on("/mqtt", P1_POST, handleMQTTSettings);
+    httpRestServer.on("/mqtt", P1_GET, handleNeedsPost);
     httpRestServer.on("/telegram", P1_GET, handleTelegramJson);
     httpRestServer.on("/update/check", P1_GET, handleUpdateCheck);
     httpRestServer.on("/update/upload", P1_POST, handleUpdateUploadDone, handleUpdateUpload);
@@ -1502,8 +1554,9 @@ void setup_webserver() {
 // **********************************
 void setup() {
     crashguardBoot();   // als eerste: crash herkennen en eventueel veilige modus kiezen
-    EEPROM.begin(256);   // hoogste gebruikte adres is 173; buffer staat permanent in RAM
+    EEPROM.begin(256);   // hoogste gebruikte adres is 206; buffer staat permanent in RAM
     dsmrPortEnabled = (EEPROM.read(EEPROM_ADDR_DSMR_PORT) == 0xA5);
+    if (EEPROM.read(EEPROM_ADDR_PASS_FLAG) == 0xA6) read_eeprom(EEPROM_ADDR_WEB_PASS, 32).toCharArray(webPass, sizeof(webPass));
     P1Serial.setRxBufferSize(2048);   // ruim 2 s aan P1 data: overleeft een blokkerende MQTT connect
 #if defined(ESP8266)
     P1Serial.begin(BAUD_RATE, SERIAL_8N1, SERIAL_FULL);

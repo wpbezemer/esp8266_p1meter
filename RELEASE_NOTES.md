@@ -6,6 +6,14 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 - **minor** (2.8 → 2.9): nieuwe functie
 - **major** (2 → 3): niet compatibel met de vorige versie (bijv. andere instellingen of MQTT topics)
 
+## 2.12.0
+
+**Beveiliging** — let op: wijzigt de API
+- **Wachtwoord instellen op `/settings`** (8–32 tekens, gebruiker `admin`), opgeslagen op de P1 meter. Geldt voor de webinterface, de API en (na herstart) Arduino OTA. Zonder wachtwoord toont elke pagina een waarschuwing
+- **Bescherming tegen aanvallen via andere websites (CSRF):** acties werken alleen nog met POST en de header `X-P1-Request: 1`. De webinterface doet dit vanzelf
+- **`/restart`, `/haon`, `/haoff`, `/interval/set` en `/mqtt` zijn nu POST** (een GET geeft 405 met uitleg). **Home Assistant `rest_command` aanpassen:** `method: post` en `headers: X-P1-Request: "1"` (zie README)
+- Instellingenpagina: opslaan kan pas als alle huidige waarden geladen zijn (voorkomt dat een half geladen pagina iets uitzet)
+
 ## 2.11.0
 
 - **ESP32-C3 ondersteuning (LOLIN C3 mini)** — *nog niet getest op hardware*: dezelfde firmware, gebouwd voor beide chips. P1 data op een eigen UART (`P1_RX_PIN`, standaard GPIO20 = plek van RX), zodat USB vrij blijft voor flashen en debug

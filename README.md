@@ -265,7 +265,9 @@ De pagina haalt zelf data op via `/api/*`; de ESP rendert geen HTML. De webserve
 
 `curl http://{ip}/` geeft nog steeds `Ok - P1Meter v…` terug; alleen browsers krijgen het dashboard.
 
-**Optionele login:** zet `WEB_USER` en `WEB_PASS` in `variables.h`. Dan zijn de pagina's en alle wijzig-endpoints (restart, instellingen, upload, bestanden) beveiligd. Leeg = geen login (standaard).
+**Wachtwoord:** stel op `/settings` → *Beveiliging* een wachtwoord in (8–32 tekens, gebruiker `admin`). Dan zijn de pagina's en alle acties (herstart, instellingen, upload, bestanden) beveiligd, en geldt het wachtwoord na een herstart ook voor Arduino OTA. Zolang er geen wachtwoord is, toont elke pagina een oranje waarschuwing. Vergeten? Installeer dan opnieuw via USB met "wissen".
+
+**Bescherming tegen andere websites (CSRF):** acties die iets wijzigen werken alleen met **POST** en de header `X-P1-Request: 1`. Een andere website kan die header niet meesturen, dus een kwaadaardige pagina kan de P1 meter niet via je browser aansturen. De webinterface doet dit vanzelf; voor scripts en Home Assistant zie de voorbeelden hieronder. Alleen-lezen aanroepen (`/telegram`, `/api/live`, `/version`, `/interval`, `/update/check`) werken gewoon met GET.
 
 ### Extra API endpoints
 
@@ -308,6 +310,12 @@ Herstart via de API (pas het IP-adres aan):
 rest_command:
   p1meter_restart:
     url: "http://192.168.1.50/restart"
+    method: post
+    headers:
+      X-P1-Request: "1"
+    # alleen nodig als je een wachtwoord hebt ingesteld:
+    username: admin
+    password: !secret p1meter_password
 ```
 
 Automatisch herstarten uit veilige modus, maximaal één keer per uur (anders kan een foute firmware blijven rondgaan: herstart → 3 crashes → veilige modus → herstart ...):
@@ -366,7 +374,7 @@ automation:
           message: "P1 meter is al 5 minuten offline"
 ```
 
-> De entity-namen hangen af van je HA installatie; controleer ze onder *Instellingen → Apparaten → P1 Meter*. Staat `WEB_USER` aan, voeg dan `username` en `password` toe aan de `rest_command`.
+> De entity-namen hangen af van je HA installatie; controleer ze onder *Instellingen → Apparaten → P1 Meter*. Zonder ingesteld wachtwoord laat je `username` en `password` weg uit de `rest_command`.
 
 ---
 
@@ -378,16 +386,18 @@ De ESP biedt een HTTP API op poort 80.
 
 ### Overzicht endpoints
 
+> Sinds 2.12.0 zijn de acties (`POST`) alleen bereikbaar met de header `X-P1-Request: 1`, en met login als er een wachtwoord is ingesteld. Een oude `GET` op zo'n adres geeft `405` met uitleg.
+
 | Methode | Endpoint | Omschrijving |
 |---------|----------|-------------|
 | `GET` | `/` | Status + versienummer |
 | `GET` | `/version` | Alleen versienummer |
-| `GET` | `/restart` | Herstart de ESP (normale modus, ook vanuit veilige modus). `?safe=1` = herstart in veilige modus |
-| `GET` | `/haon` | HA Auto Discovery inschakelen |
-| `GET` | `/haoff` | HA Auto Discovery uitschakelen |
+| `POST` | `/restart` | Herstart de ESP (normale modus, ook vanuit veilige modus). `?safe=1` = herstart in veilige modus |
+| `POST` | `/haon` | HA Auto Discovery inschakelen |
+| `POST` | `/haoff` | HA Auto Discovery uitschakelen |
 | `GET` | `/interval` | Huidig update interval opvragen |
-| `GET` | `/interval/set?seconds={n}` | Update interval instellen |
-| `GET` | `/mqtt?server={ip}` | MQTT server bijwerken |
+| `POST` | `/interval/set?seconds={n}` | Update interval instellen |
+| `POST` | `/mqtt?server={ip}` | MQTT server bijwerken |
 | `GET` | `/telegram` | Laatste telegram als JSON |
 | `GET` | `/update` | Web firmware updater pagina |
 | `GET` | `/update/check` | Huidige versie en GitHub repo als JSON |
@@ -415,7 +425,7 @@ Handig voor scripts of automatische update checks.
 
 ---
 
-### `GET /restart`
+### `POST /restart`
 
 Herstart de ESP na 5 seconden.
 
@@ -425,12 +435,12 @@ Server is restarting in 5 seconds, restarting can take up to 1 minute...
 ```
 
 ```bash
-curl http://192.168.1.x/restart
+curl -X POST -H "X-P1-Request: 1" http://192.168.1.x/restart
 ```
 
 ---
 
-### `GET /haon`
+### `POST /haon`
 
 Schakelt Home Assistant Auto Discovery **in**. Stuurt direct de config-berichten naar MQTT. Opgeslagen in EEPROM.
 
@@ -440,12 +450,12 @@ Ok - HA Discovery is on
 ```
 
 ```bash
-curl http://192.168.1.x/haon
+curl -X POST -H "X-P1-Request: 1" http://192.168.1.x/haon
 ```
 
 ---
 
-### `GET /haoff`
+### `POST /haoff`
 
 Schakelt Home Assistant Auto Discovery **uit**. Stuurt lege retained berichten zodat HA de sensors verwijdert. Opgeslagen in EEPROM.
 
@@ -455,7 +465,7 @@ Ok - HA Discovery is off
 ```
 
 ```bash
-curl http://192.168.1.x/haoff
+curl -X POST -H "X-P1-Request: 1" http://192.168.1.x/haoff
 ```
 
 ---
@@ -475,7 +485,7 @@ curl http://192.168.1.x/interval
 
 ---
 
-### `GET /interval/set?seconds={n}`
+### `POST /interval/set?seconds={n}`
 
 Stelt het update interval in. Werkt **direct zonder herstart** en wordt opgeslagen in EEPROM.
 
@@ -499,16 +509,16 @@ Update interval set to 5 seconds. No restart needed.
 | `?seconds=9999` | `Invalid value: maximum is 3600 seconds (1 hour).` |
 
 ```bash
-curl "http://192.168.1.x/interval/set?seconds=5"   # 5 seconden
-curl "http://192.168.1.x/interval/set?seconds=1"   # maximale snelheid
-curl "http://192.168.1.x/interval/set?seconds=60"  # standaard
+curl -X POST -H "X-P1-Request: 1" "http://192.168.1.x/interval/set?seconds=5"   # 5 seconden
+curl -X POST -H "X-P1-Request: 1" "http://192.168.1.x/interval/set?seconds=1"   # maximale snelheid
+curl -X POST -H "X-P1-Request: 1" "http://192.168.1.x/interval/set?seconds=60"  # standaard
 ```
 
 > De instelling blijft actief na een herstart. Na een verse flash geldt de standaard uit `variables.h` (60 seconden).
 
 ---
 
-### `GET /mqtt?server={ip}`
+### `POST /mqtt?server={ip}`
 
 Werkt het MQTT server-adres bij, slaat het op in EEPROM en herstart de ESP automatisch.
 
@@ -524,7 +534,7 @@ MQTT server updated successfully!
 ```
 
 ```bash
-curl "http://192.168.1.x/mqtt?server=192.168.1.20"
+curl -X POST -H "X-P1-Request: 1" "http://192.168.1.x/mqtt?server=192.168.1.20"
 ```
 
 ---
@@ -630,10 +640,10 @@ Wanneer HA Discovery ingeschakeld is, publiceert de ESP automatisch MQTT config-
 
 **Inschakelen:**
 - Via de configuratiepagina van WiFiManager bij eerste setup
-- Of achteraf via de API: `GET /haon`
+- Of achteraf via de API: `POST /haon` (of de instellingenpagina)
 
 **Uitschakelen:**
-- Via de API: `GET /haoff` — stuurt lege retained berichten zodat HA de sensors verwijdert
+- Via de API: `POST /haoff` — stuurt lege retained berichten zodat HA de sensors verwijdert
 
 De sensors verschijnen in Home Assistant onder het device **"P1 Meter"**. Alle sensors zijn aan hetzelfde device gekoppeld, inclusief de update status sensors.
 
@@ -818,11 +828,11 @@ De meeste instellingen staan in `variables.h` en worden eenmalig bij het flashen
 | `WIFI_RECONNECT_INTERVAL` | 1 minuut | Wachttijd tussen extra WiFi reconnect-pogingen |
 | `WIFI_RESTART_AFTER` | 30 minuten | Herstart als WiFi zo lang weg is |
 | `WIFI_AP_PASSWORD` | leeg | Wachtwoord voor het setup access point (min. 8 tekens). Leeg = open netwerk `ESP...` |
-| `WEB_USER` / `WEB_PASS` | leeg | Optionele login voor webpagina's en wijzig-endpoints |
+| `WEB_USER` / `WEB_PASS` | leeg | Standaard gebruikersnaam/wachtwoord als er op `/settings` niets is ingesteld. Liever: wachtwoord instellen op `/settings` |
 | `MQTT_RECONNECT_INTERVAL` | `5000` (5 sec) | Wachttijd tussen MQTT reconnect-pogingen |
 | `HOSTNAME` | `p1meter` | mDNS hostname en OTA naam |
 | `MQTT_ROOT_TOPIC` | `homeassistant/sensor/p1meter` | MQTT root topic |
-| `OTA_PASSWORD` | `admin` | **Verander dit vóór het flashen** |
+| `OTA_PASSWORD` | `admin` | Arduino OTA wachtwoord zolang er op `/settings` geen wachtwoord is ingesteld |
 | `GITHUB_USER` | `wpbezemer` | GitHub gebruikersnaam (versie-melding op `/update`) |
 | `GITHUB_REPO` | `esp8266_p1meter` | GitHub repository naam (versie-melding op `/update`) |
 
