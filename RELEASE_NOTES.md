@@ -6,6 +6,15 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 - **minor** (2.8 → 2.9): nieuwe functie
 - **major** (2 → 3): niet compatibel met de vorige versie (bijv. andere instellingen of MQTT topics)
 
+
+## 2.15.0
+
+- **English web interface**: the language follows your browser (Dutch or English), with an **NL / EN** button to switch. Numbers and dates follow the language too.
+- **English README** (`README.md`), with a new **"Works with"** section: Home Assistant, Domoticz, openHAB, Node-RED, ioBroker, Homey, DSMR-reader, InfluxDB/Grafana. The Dutch README is now `README.nl.md`.
+- Installation page in Dutch and English.
+- Info page: cards no longer overflow with long values.
+- Nederlands: de webinterface is nu ook in het Engels (volgt de browser, knop NL / EN); README in het Engels met een "Works with" sectie, Nederlandse versie in `README.nl.md`.
+
 ## 2.14.0
 
 - **WiFi instellen vanaf de installatiepagina (Improv Serial):** direct na het installeren kies je je WiFi netwerk op dezelfde pagina; geen gewissel meer naar het `ESP…` netwerk. De pagina linkt daarna naar de instellingen voor MQTT

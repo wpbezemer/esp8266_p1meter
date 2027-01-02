@@ -36,38 +36,45 @@ a{color:var(--acc)}
 <body>
 <main>
   <h1>tedzor P1 meter</h1>
-  <div class="ver">firmware v__VERSION__ · ESP8266 · Wemos D1 mini</div>
-  <p class="lead">Installeer de firmware rechtstreeks vanuit je browser. Je hebt geen Arduino IDE nodig: alleen een D1 mini (4 MB), een USB-kabel en Chrome of Edge op een computer.</p>
+  <div class="ver">firmware v__VERSION__ · ESP8266 (D1 mini) · ESP32-C3 (C3 mini) · <a href="#" id="lang">English</a></div>
+  <p class="lead" data-en="Install the firmware straight from your browser. No Arduino IDE needed: just a D1 mini (4 MB) or C3 mini, a USB cable and Chrome or Edge on a computer.">Installeer de firmware rechtstreeks vanuit je browser. Je hebt geen Arduino IDE nodig: alleen een D1 mini (4 MB), een USB-kabel en Chrome of Edge op een computer.</p>
 
   <div class="install">
     <esp-web-install-button manifest="manifest.json">
-      <button slot="activate">Installeren op D1 mini</button>
-      <span slot="unsupported" class="unsupported">Je browser ondersteunt dit niet. Gebruik Chrome of Edge op een computer (niet op een telefoon).</span>
-      <span slot="not-allowed" class="not-allowed">Open deze pagina via https om te kunnen installeren.</span>
+      <button slot="activate" data-en="Install">Installeren op D1 mini</button>
+      <span slot="unsupported" class="unsupported" data-en="Your browser does not support this. Use Chrome or Edge on a computer (not on a phone).">Je browser ondersteunt dit niet. Gebruik Chrome of Edge op een computer (niet op een telefoon).</span>
+      <span slot="not-allowed" class="not-allowed" data-en="Open this page over https to install.">Open deze pagina via https om te kunnen installeren.</span>
     </esp-web-install-button>
   </div>
 
-  <h2>Zo werkt het</h2>
+  <h2 data-en="How it works">Zo werkt het</h2>
   <ol>
-    <li>Sluit de D1 mini of C3 mini met USB aan op je computer. <b>De P1 kabel nog niet aansluiten.</b></li>
-    <li>Klik op <b>Installeren</b> en kies de seriële poort (bijvoorbeeld "USB-SERIAL CH340" of "USB JTAG/serial").</li>
-    <li>Bij een nieuwe installatie: kies <b>wissen</b>. Bij een update via USB: niet wissen, dan blijven je instellingen bewaard.</li>
-    <li>Na de installatie vraagt deze pagina om <b>verbinding te maken met WiFi</b>: kies je netwerk en vul het wachtwoord in.</li>
-    <li>Klik daarna op de link naar de P1 meter en vul op de instellingenpagina je <b>MQTT gegevens</b> in (of zet de DSMR netwerkpoort aan).</li>
-    <li><b>Haal de USB kabel er even uit</b> en sluit de P1 meter aan op de meter. Zie de opmerking hieronder.</li>
+    <li data-en="Connect the D1 mini or C3 mini to your computer with USB. &lt;b&gt;Do not connect the P1 cable yet.&lt;/b&gt;">Sluit de D1 mini of C3 mini met USB aan op je computer. <b>De P1 kabel nog niet aansluiten.</b></li>
+    <li data-en="Click &lt;b&gt;Install&lt;/b&gt; and choose the serial port (for example &quot;USB-SERIAL CH340&quot; or &quot;USB JTAG/serial&quot;).">Klik op <b>Installeren</b> en kies de seriële poort (bijvoorbeeld "USB-SERIAL CH340" of "USB JTAG/serial").</li>
+    <li data-en="New installation: choose &lt;b&gt;erase&lt;/b&gt;. Updating over USB: do not erase, so your settings are kept.">Bij een nieuwe installatie: kies <b>wissen</b>. Bij een update via USB: niet wissen, dan blijven je instellingen bewaard.</li>
+    <li data-en="After installing, this page asks to &lt;b&gt;connect to WiFi&lt;/b&gt;: pick your network and enter the password.">Na de installatie vraagt deze pagina om <b>verbinding te maken met WiFi</b>: kies je netwerk en vul het wachtwoord in.</li>
+    <li data-en="Then click the link to the P1 meter and fill in your &lt;b&gt;MQTT details&lt;/b&gt; on the settings page (or enable the DSMR network port).">Klik daarna op de link naar de P1 meter en vul op de instellingenpagina je <b>MQTT gegevens</b> in (of zet de DSMR netwerkpoort aan).</li>
+    <li data-en="&lt;b&gt;Unplug USB once&lt;/b&gt; and connect the P1 meter to the meter. See the note below."><b>Haal de USB kabel er even uit</b> en sluit de P1 meter aan op de meter. Zie de opmerking hieronder.</li>
   </ol>
-  <p>Lukt het WiFi instellen hier niet? Dan start de P1 meter na 20 seconden een eigen WiFi netwerk <code>ESP…</code> (of <code>P1meter-…</code>); verbind daarmee met je telefoon en vul WiFi en MQTT daar in.</p>
+  <p data-en="WiFi setup does not work here? Then the P1 meter starts its own WiFi network &lt;code&gt;ESP…&lt;/code&gt; (or &lt;code&gt;P1meter-…&lt;/code&gt;) after 20 seconds; connect to it with your phone and fill in WiFi and MQTT there.">Lukt het WiFi instellen hier niet? Dan start de P1 meter na 20 seconden een eigen WiFi netwerk <code>ESP…</code> (of <code>P1meter-…</code>); verbind daarmee met je telefoon en vul WiFi en MQTT daar in.</p>
 
-  <div class="note"><b>Na installeren via USB één keer de stroom eraf.</b> De ESP8266 onthoudt na een USB-installatie de "flash-modus". Zonder stroomonderbreking blijft de eerste herstart op afstand (na een update of <code>/restart</code>) hangen. Daarna zijn alle updates via <code>/update</code> veilig.</div>
+  <div class="note" data-en="&lt;b&gt;After installing over USB, remove power once.&lt;/b&gt; After a USB installation the ESP8266 remembers the &quot;flash mode&quot;. Without a power cycle, the first remote restart (after an update or &lt;code&gt;/restart&lt;/code&gt;) hangs. After that, all updates via &lt;code&gt;/update&lt;/code&gt; are safe."><b>Na installeren via USB één keer de stroom eraf.</b> De ESP8266 onthoudt na een USB-installatie de "flash-modus". Zonder stroomonderbreking blijft de eerste herstart op afstand (na een update of <code>/restart</code>) hangen. Daarna zijn alle updates via <code>/update</code> veilig.</div>
 
-  <h2>Updates</h2>
-  <p>Staat de firmware er eenmaal op, dan update je via de pagina <code>/update</code> op de P1 meter zelf. Die laat zien of er een nieuwere versie is en waar je de <code>firmware.bin</code> downloadt.</p>
+  <h2 data-en="Updates">Updates</h2>
+  <p data-en="Once the firmware is installed, update it on the &lt;code&gt;/update&lt;/code&gt; page of the P1 meter itself. It shows whether a newer version is out and downloads the right file.">Staat de firmware er eenmaal op, dan update je via de pagina <code>/update</code> op de P1 meter zelf. Die laat zien of er een nieuwere versie is en waar je de <code>firmware.bin</code> downloadt.</p>
 
   <footer>
     <a href="https://github.com/wpbezemer/esp8266_p1meter">github.com/wpbezemer/esp8266_p1meter</a> ·
     <a href="https://github.com/wpbezemer/esp8266_p1meter/blob/master/RELEASE_NOTES.md">release notes</a> ·
-    <a href="https://github.com/wpbezemer/esp8266_p1meter/tree/master/hardware">PCB</a>
+    <a href="https://github.com/wpbezemer/esp8266_p1meter/tree/master/hardware">PCB</a> ·
+    <a href="https://github.com/wpbezemer/esp8266_p1meter#works-with">Works with</a>
   </footer>
 </main>
+<script>
+const L=(()=>{try{const s=localStorage.getItem('p1lang');if(s)return s}catch(e){}return (navigator.language||'').toLowerCase().indexOf('nl')==0?'nl':'en'})();
+if(L=='en'){document.documentElement.lang='en';document.title='tedzor P1 meter installer';
+document.querySelectorAll('[data-en]').forEach(e=>e.innerHTML=e.dataset.en);document.getElementById('lang').textContent='Nederlands'}
+document.getElementById('lang').onclick=e=>{e.preventDefault();try{localStorage.setItem('p1lang',L=='en'?'nl':'en')}catch(x){}location.reload()};
+</script>
 </body>
 </html>

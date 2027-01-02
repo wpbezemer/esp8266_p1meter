@@ -1,316 +1,262 @@
 # esp8266_p1meter
 
-[![Release](https://img.shields.io/badge/release-v2.7.0-blue)](https://github.com/wpbezemer/esp8266_p1meter/releases/tag/v2.7.0)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
-[![Platform: ESP8266](https://img.shields.io/badge/platform-ESP8266-orange)](https://www.espressif.com/)
+🇳🇱 [Nederlandse versie](README.nl.md)
 
-Software voor de ESP8266 die DSMR5 P1 slimme meter data uitleest en verstuurt naar een MQTT broker — met OTA firmware updates via web en Arduino, WiFi- en MQTT-configuratie via WiFiManager, Home Assistant Auto Discovery, een webinterface en een volledige REST API.
+[![Release](https://img.shields.io/github/v/release/wpbezemer/esp8266_p1meter)](https://github.com/wpbezemer/esp8266_p1meter/releases/latest)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
+[![Platform: ESP8266 | ESP32-C3](https://img.shields.io/badge/platform-ESP8266%20%7C%20ESP32--C3-orange)](https://www.espressif.com/)
+
+Open-source firmware that reads a **DSMR P1 smart meter** (Netherlands, Belgium) with an ESP8266 or ESP32-C3 and sends the data to **MQTT**, **Home Assistant** and other platforms. Fully local: no cloud, no account, no app required. Includes a web interface, browser-based installation, firmware updates over the network, crash monitoring with a safe mode, and a REST API.
+
+**[→ Install from your browser](https://wpbezemer.github.io/esp8266_p1meter/)** (Chrome or Edge, no Arduino IDE needed)
 
 ---
 
-## Inhoudsopgave
+## Contents
 
-- [Over dit project](#over-dit-project)
-- [Functies](#functies)
-- [Benodigdheden](#benodigdheden)
-- [Hardware aansluiting](#hardware-aansluiting)
-- [Installatie](#installatie)
-- [Eerste configuratie](#eerste-configuratie)
+- [Features](#features)
+- [Works with](#works-with)
+- [Which meters?](#which-meters)
+- [Hardware](#hardware)
+- [Installation](#installation)
+- [First setup](#first-setup)
+- [Web interface](#web-interface)
 - [MQTT topics](#mqtt-topics)
-- [Webinterface](#webinterface)
-- [Crash bewaking en veilige modus](#crash-bewaking-en-veilige-modus)
+- [Home Assistant](#home-assistant)
+- [DSMR network port](#dsmr-network-port)
+- [Belgian meters](#belgian-meters)
+- [Security](#security)
+- [Crash monitoring and safe mode](#crash-monitoring-and-safe-mode)
+- [Multiple P1 meters on one network](#multiple-p1-meters-on-one-network)
+- [Firmware updates](#firmware-updates)
 - [REST API](#rest-api)
-- [Home Assistant Auto Discovery](#home-assistant-auto-discovery)
-- [JSON Telegram endpoint](#json-telegram-endpoint)
-- [OTA updates](#ota-updates)
-- [Firmware update via web](#firmware-update-via-web)
-- [Debug modus](#debug-modus)
-- [Instellingen aanpassen](#instellingen-aanpassen)
-- [Gerelateerde projecten](#gerelateerde-projecten)
-- [Release notes](#release-notes)
+- [ESP32-C3 (LOLIN C3 mini)](#esp32-c3-lolin-c3-mini)
+- [Configuration](#configuration)
+- [Tests and releases](#tests-and-releases)
+- [Related projects](#related-projects)
 - [Credits](#credits)
 
 ---
 
-## Over dit project
+## Features
 
-De originele firmware had moeite met DSMR5.0 meters die elke seconde een telegram sturen op 115200 baud. SoftwareSerial kon dit niet bijhouden en ontving regelmatig corrupte berichten. Deze versie gebruikt de hardware UART (RX) poort, wat stabiel werkt op hoge baudrates.
-
-Verder uitgebreid met een volledige REST API, Home Assistant Auto Discovery, delta detection voor efficiënte MQTT updates, een configureerbaar update interval dat tot 1 seconde kan, een webinterface en een web-gebaseerde firmware updater.
-
----
-
-## Functies
-
-| Functie | Details |
-|---------|---------|
-| **DSMR5 uitlezen** | Hardware UART, stabiel op 115200 baud |
-| **MQTT publicatie** | 30 topics, elk afzonderlijk |
-| **Delta detection** | Stuurt alleen gewijzigde waarden — maakt 1 sec interval realistisch |
-| **Configureerbaar interval** | 1–3600 seconden, via API instelbaar zonder herstart, opgeslagen in EEPROM |
-| **HA Auto Discovery** | Alle sensors verschijnen automatisch in Home Assistant |
-| **Per-fase teruglevering** | L1, L2, L3 teruglevering als aparte MQTT topics |
-| **REST API** | 12 endpoints voor beheer, monitoring en configuratie |
-| **JSON telegram endpoint** | Laatste telegram beschikbaar als JSON via HTTP |
-| **Crash bewaking** | Crash-info bewaard en zichtbaar op `/info` en in HA; veilige modus na 3 crashes; online/offline status via MQTT last will |
-| **Webinterface** | Dashboard, device info, instellingen, bestandsbeheer en firmware update in de browser |
-| **Web OTA updater** | Firmware updaten via browser — GitHub download of eigen .bin upload |
-| **Versiecheck** | De update-pagina toont of er een nieuwere GitHub release is (check door je browser, niet door de ESP) |
-| **Arduino OTA** | Draadloos firmware updaten via Arduino IDE |
-| **WiFiManager** | WiFi + MQTT configuratie via captive portal — geen hercompilatie nodig |
-| **Stabiele reconnect** | WiFi reconnect elke 15 min, MQTT elke 5 sec, HA discovery herverstuurd na reconnect |
-| **Versienummer** | Zichtbaar via Serial, REST API, web updater en Home Assistant device info |
-| **DEBUG flag** | Alle Serial output achter compile-time flag — standaard uit in productie |
+| Feature | Details |
+|---|---|
+| **Reads DSMR 5** | Hardware UART, stable at 115200 baud, CRC-checked. Long lines (power failure log, text messages) keep the CRC valid |
+| **MQTT** | One topic per value, with delta detection (only changed values) and a full refresh every 5 minutes. Interval 1–3600 s |
+| **Home Assistant** | MQTT auto discovery, online/offline status (last will), diagnostic sensors and a firmware update entity |
+| **DSMR network port** | Raw telegrams on TCP port 8088 for the Home Assistant *DSMR Smart Meter* integration, Domoticz, DSMR-reader and others, without MQTT |
+| **Belgian meters** | Capacity tariff (quarter-hour average and monthly peak), Fluvius gas and IDs |
+| **Web interface** | Live dashboard, device info, settings, file manager and firmware update. Dutch and English |
+| **Browser installation** | Install with ESP Web Tools and set up WiFi on the same page (Improv) |
+| **Updates** | Over the network via `/update`, with a notification on every page and in Home Assistant when a new version is out |
+| **Security** | Password (set in the web interface), CSRF protection, state-changing actions only via POST |
+| **Crash monitoring** | Crash details kept across reboots; safe mode after 3 crashes so a bad firmware can always be replaced remotely |
+| **Multiple meters** | Unique name per device (MQTT client ID, `.local` address, Home Assistant device) |
+| **ESP8266 and ESP32-C3** | One code base, both built and tested on every change |
 
 ---
 
-## Benodigdheden
+## Works with
 
-**Hardware:**
-- ESP8266 (getest: NodeMCU v1/v3, Wemos D1 Mini)
-- 10kΩ weerstand
-- RJ11 (4-pins) of RJ12 (6-pins) kabel — RJ12 kan de ESP ook voeden vanuit de meter
+Anything that speaks MQTT, reads a P1 network port or calls an HTTP API. What is tested is marked ✅; the rest uses standard mechanisms that these platforms support.
 
-**Software / libraries (Arduino IDE):**
+| Platform | How to connect |
+|---|---|
+| **Home Assistant** ✅ | **MQTT** with auto discovery: all sensors appear by themselves under the device *P1 Meter*. Or without MQTT: the built-in **DSMR Smart Meter** integration via the [DSMR network port](#dsmr-network-port) (`socket://<ip>:8088`) |
+| **Domoticz** | **MQTT**: enable *MQTT Auto Discovery Client Gateway* (Domoticz understands Home Assistant discovery). Or the hardware type **P1 Smart Meter with LAN interface**: IP of the P1 meter, port 8088 (enable the DSMR port first) |
+| **openHAB** | **MQTT binding**: it picks up Home Assistant discovery, or add channels for `<root>/<sensor>/state` yourself |
+| **Node-RED** | **MQTT in** node on `<root>/+/state`, or an **HTTP request** node on `http://<ip>/api/live` (JSON) or `/telegram` |
+| **ioBroker** | **MQTT** adapter (client), subscribe to `<root>/#` |
+| **Homey** | **MQTT Client** app, subscribe to `<root>/+/state` |
+| **DSMR-reader** | Remote datalogger / network source on port 8088 |
+| **InfluxDB / Grafana** | Via Node-RED or Telegraf (`mqtt_consumer` input on `<root>/+/state`) |
+| **Scripts** | `curl http://<ip>/api/live` (compact JSON) or `curl http://<ip>/telegram` (full JSON with units) |
 
-Met precies deze versies wordt elke release gebouwd en getest. Nieuwere versies werken meestal ook, maar zijn niet getest.
+`<root>` is the MQTT root topic, `homeassistant/sensor/p1meter` by default (new devices: `homeassistant/sensor/p1meter-<chip id>`).
 
-| Library / core | Versie | Installatie |
+---
+
+## Which meters?
+
+| Country | Port | Works? |
 |---|---|---|
-| ESP8266 core | 3.1.2 | Board Manager (`esp8266`) |
-| ESP32 core (alleen ESP32-C3) | 4.0.0 | Board Manager (`esp32` van Espressif) |
-| `ESP Async WebServer` (ESP32Async) | 3.12.1 | Library Manager |
-| `ESP Async TCP` (ESP32Async, ESP8266) | 2.0.0 | Library Manager (niet de oudere "ESPAsyncTCP" fork) |
-| `Async TCP` (ESP32Async, ESP32-C3) | 3.6.1 | Library Manager |
-| `WiFiManager` (tzapu) | 2.0.17 | Library Manager |
-| `PubSubClient` | 2.8 | Library Manager |
-| `ArduinoJson` | 7.2.1 | Library Manager |
-| `ArduinoOTA`, `LittleFS`, `EEPROM` | — | ingebouwd in de core |
+| **Netherlands** | P1, DSMR 4/5 | ✅ |
+| **Belgium** | P1, DSMR 5 (Fluvius) | ✅ including capacity tariff |
+| **Sweden** | HAN port, DSMR format | Probably (same text format, 115200 baud), not tested yet |
+| **Luxembourg** | P1 (Smarty) | ❌ encrypted |
+| **Norway / Denmark / Austria** | HAN / M-Bus | ❌ different binary protocol |
 
 ---
 
-## Hardware aansluiting
+## Hardware
 
-### Standaard (via USB voeding)
+- **Wemos D1 mini v3/v4** (ESP8266, **4 MB flash**; not the "Lite" with 1 MB) or **LOLIN C3 mini** (ESP32-C3). A NodeMCU works too.
+- 10 kΩ resistor, RJ12 jack/cable (RJ11 if you do not use the meter as power supply).
+- A PCB design for the D1 mini is in [`hardware/PCB.md`](hardware/PCB.md).
 
-| P1 poort pin | ESP8266 pin | Omschrijving |
-|-------------|-------------|-------------|
-| 2 - RTS | 3.3V | Request To Send — hoog houden om data te ontvangen |
+### Wiring (USB powered)
+
+| P1 port pin | ESP pin | Description |
+|---|---|---|
+| 2 - RTS | 3.3V or 5V | Data request: keep high to receive data |
 | 3 - GND | GND | Ground |
-| 5 - RXD | RX (GPIO3) | Data lijn |
+| 5 - DATA | RX (GPIO3 on ESP8266, GPIO20 on C3 mini) | Data line (open collector) |
 
-Gebruik een **10kΩ pull-up weerstand** tussen 3.3V en de DATA (RXD) pin van de P1 poort. Zonder deze weerstand is het signaal geïnverteerd en ontvangt de ESP geen data.
+Put a **10 kΩ pull-up** between 3.3V and the DATA pin. The firmware inverts the signal itself, no transistor needed.
 
-### Optioneel: gevoed door de meter (RJ12)
+### Powered by the meter (RJ12)
 
-| P1 poort pin | ESP8266 pin | Omschrijving |
-|-------------|-------------|-------------|
-| 1 - 5V out | 5V / VIN | Voeding vanuit de meter |
-| 2 - RTS | 3.3V | Request To Send |
+| P1 port pin | ESP pin | Description |
+|---|---|---|
+| 1 - +5V | 5V (via a Schottky diode) | Meter power supply, max. 250 mA (DSMR 5) |
+| 2 - RTS | 5V | Data request |
 | 3 - GND | GND | Ground |
-| 5 - RXD | RX (GPIO3) | Data lijn |
+| 5 - DATA | RX | Data line |
 | 6 - GND | GND | Ground |
 
-> Werkt op de meeste DSMR5+ meters. Op een Landis+Gyr E360 werkt 3.3V op RTS — 5V voeding is niet noodzakelijk.
+Add a **470 µF** capacitor near the ESP: WiFi transmit peaks (300–400 mA) exceed what the meter can deliver. See [`hardware/PCB.md`](hardware/PCB.md).
+
+> **After flashing over USB, remove power once completely** (USB and P1 cable) before connecting to the meter. After a USB flash the ESP8266 remembers the "flash mode"; the first software restart (after an update or `/restart`) then hangs until a real power cycle. After one power cycle, all remote updates and restarts are safe.
 
 ---
 
-## Installatie
+## Installation
 
-### Via de browser (aanbevolen)
+### From your browser (recommended)
 
-Open **https://wpbezemer.github.io/esp8266_p1meter/** in Chrome of Edge op een computer, sluit de D1 mini (of C3 mini) met USB aan en klik op **Installeren**. Geen Arduino IDE of libraries nodig.
+1. Open **https://wpbezemer.github.io/esp8266_p1meter/** in Chrome or Edge on a computer.
+2. Connect the D1 mini or C3 mini with USB (**not** the P1 cable yet) and click **Install**. For a new installation choose **erase**.
+3. Right after installing, the page asks to **connect to WiFi** (Improv): pick your network and enter the password.
+4. Click the link to the P1 meter and fill in MQTT on the settings page (or enable the DSMR network port).
+5. Unplug USB once, then connect the P1 meter to the meter.
 
-Direct na de installatie vraagt de pagina om **verbinding te maken met WiFi** (Improv): kies je netwerk, vul het wachtwoord in, en klik op de link naar de P1 meter om MQTT in te stellen. Haal daarna één keer de stroom eraf voordat je hem aan de meter hangt.
-
-Lukt het WiFi instellen via de pagina niet, dan start de P1 meter na 20 seconden het setup netwerk `ESP…` als reserve.
+If WiFi setup on the page does not work, the P1 meter starts its own setup network `ESP…` after 20 seconds (see [First setup](#first-setup)).
 
 ### Arduino IDE
 
-1. Installeer de **ESP8266 board package** via **Tools → Board → Board Manager** — zoek op `esp8266`
-2. Installeer alle benodigde libraries via **Tools → Manage Libraries**
-3. Open `esp8266_p1meter_v2_7.ino`
-4. Pas `OTA_PASSWORD` aan in `variables.h` — gebruik iets unieks, standaard is `admin`
-5. Stel `GITHUB_USER` en `GITHUB_REPO` in `variables.h` in op jouw GitHub repo (voor de versie-melding op `/update`)
-6. Selecteer het juiste board: **Tools → Board → LOLIN(WEMOS) D1 R2 & mini** (of NodeMCU 1.0)
-7. Selecteer de juiste COM poort
-8. Klik op **Upload**
+1. Install the board package: **ESP8266** (`esp8266` by ESP8266 Community) or, for the C3, **esp32** (Espressif).
+2. Install the libraries below (exact versions are what each release is built and tested with).
+3. Open `esp8266_p1meter/esp8266_p1meter.ino`.
+4. Board **LOLIN(WEMOS) D1 R2 & mini** (or NodeMCU 1.0) with **Flash Size: 4MB (FS:2MB OTA:~1019KB)**. For the C3: see [ESP32-C3](#esp32-c3-lolin-c3-mini).
+5. Optionally copy `secrets.h.example` to `secrets.h` and fill in a fallback WiFi (see [Configuration](#configuration)).
+6. Upload.
 
-### PlatformIO
+| Library / core | Version | Where |
+|---|---|---|
+| ESP8266 core | 3.1.2 | Board Manager |
+| ESP32 core (ESP32-C3 only) | 4.0.0 | Board Manager (Espressif) |
+| ESP Async WebServer (ESP32Async) | 3.12.1 | Library Manager |
+| ESP Async TCP (ESP32Async, ESP8266) | 2.0.0 | Library Manager (not the older "ESPAsyncTCP" fork) |
+| Async TCP (ESP32Async, ESP32-C3) | 3.6.1 | Library Manager |
+| WiFiManager (tzapu) | 2.0.17 | Library Manager |
+| PubSubClient | 2.8 | Library Manager |
+| ArduinoJson | 7.2.1 | Library Manager |
 
-1. Open het project in PlatformIO
-2. Pas `OTA_PASSWORD` aan in `variables.h`
-3. Klik op **Upload**
+> **Keep the Flash Size the same for every build.** WiFi credentials and settings live at the end of the flash, at a location that depends on the Flash Size. A build with a different Flash Size "loses" them and the ESP starts its setup network. `/info` shows a warning if the build does not match the chip.
 
 ---
 
-> **Flash Size vast houden.** De WiFi gegevens en de EEPROM (MQTT instellingen) staan aan het einde van de flash, op een plek die afhangt van **Tools → Flash Size**. Compileer je een update met een andere Flash Size dan de vorige build, dan "verdwijnen" die instellingen en start de ESP het setup netwerk. Gebruik daarom altijd dezelfde instelling, bijvoorbeeld `4MB (FS:2MB OTA:~1019KB)`. Op `/info` staat een waarschuwing als de build niet bij de chip past.
->
-> **Reserve WiFi (optioneel).** Kopieer `secrets.h.example` naar `secrets.h` en vul je WiFi in. Heeft de ESP geen opgeslagen WiFi, dan verbindt hij daarmee in plaats van in het setup netwerk te blijven hangen. `secrets.h` staat niet in git; zet een `.bin` met je eigen WiFi erin nooit in een openbare release.
+## First setup
 
-> **Na flashen via USB: haal de stroom er één keer helemaal af** (USB en P1-kabel los) voordat je de ESP aan de meter hangt. De ESP8266 onthoudt na een USB-flash de "flash-modus"; de eerste software-herstart (bijvoorbeeld na een update via `/update` of `/restart`) blijft dan hangen tot er een echte stroomonderbreking komt. Na één keer stroomloos zijn alle updates en herstarts op afstand veilig.
+With the browser installation you set WiFi on the installation page and MQTT in the web interface. Without it (or as a fallback), the ESP starts a WiFi access point:
 
-### ESP32-C3 (LOLIN C3 mini)
+1. Connect to the network **`ESP…`** (or **`P1meter-…`** if you set `WIFI_AP_PASSWORD`).
+2. A configuration page opens (otherwise go to `192.168.4.1`).
+3. Fill in WiFi and, optionally, MQTT host, port, user, password, root topic and Home Assistant discovery (`true`/`false`).
+4. Save. The ESP restarts and joins your network.
 
-Dezelfde firmware draait ook op een ESP32-C3. Voordelen: veel meer geheugen (~280 KB vrij in plaats van ~27 KB) en de P1 data op een eigen pin, zodat de USB poort vrij blijft voor flashen en debug, ook met de P1 kabel aangesloten.
+Then open `http://<name>.local/` (e.g. `http://p1meter-9f4ac7.local/`) or the IP address from your router.
 
-- **Via de browser:** de installatiepagina herkent zelf dat er een ESP32-C3 is aangesloten.
-- **Updates:** via `/update`; de pagina kiest automatisch `firmware-esp32c3.bin` uit de release.
-- **Arduino IDE:** board *ESP32C3 Dev Module*, *USB CDC On Boot: Enabled*, *Partition Scheme: Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)*. Libraries: dezelfde als voor de ESP8266, maar **AsyncTCP** (ESP32Async) in plaats van ESPAsyncTCP.
-- **P1 data pin:** `P1_RX_PIN` in `variables.h`, standaard GPIO20 (de plek van RX, gelijk aan RX op de D1 mini).
-- **Eerste keer flashen lukt niet?** Houd de BOOT knop ingedrukt terwijl je de USB kabel insteekt, en probeer opnieuw.
+---
 
-## Eerste configuratie
+## Web interface
 
-Na het flashen start de ESP als WiFi Access Point:
+| Page | Content |
+|---|---|
+| `/` Dashboard | Live usage and return, net power chart, per phase (W, A, V), meter readings, gas, grid quality, capacity tariff (Belgium). Refreshes every second |
+| `/info` | Stability (crashes, safe mode), firmware, memory, WiFi, MQTT, P1 statistics (telegrams, CRC errors, interval), raw telegram for debugging |
+| `/settings` | Interval, Home Assistant discovery, DSMR port, MQTT, device name, password |
+| `/files` | LittleFS file manager |
+| `/update` | Current and latest version, firmware upload with progress bar |
 
-1. Zoek op je telefoon of laptop naar het netwerk **`ESP******`** en verbind ermee
-2. Er verschijnt automatisch een configuratiepagina — anders navigeer naar `192.168.4.1`
-3. Vul in:
-   - **WiFi SSID + wachtwoord**
-   - **MQTT hostname** (IP-adres of hostname van je broker, bijv. `192.168.1.10`)
-   - **MQTT port** (standaard `1883`)
-   - **MQTT gebruikersnaam** (leeg laten indien geen authenticatie)
-   - **MQTT wachtwoord** (leeg laten indien geen authenticatie)
-   - **MQTT root topic** (standaard `homeassistant/sensor/p1meter`)
-   - **Home Assistant discovery** (`true` of `false`)
-4. Klik op **Save** — de ESP herstart en verbindt met je netwerk
-
-Het IP-adres is daarna te vinden via je router, de seriële monitor, of het MQTT topic `homeassistant/sensor/p1meter/ip_address/state`.
+The language follows your browser (Dutch or English); switch with the **NL / EN** button. The page is stored in flash and fetches its data from `/api/*`; the web server is asynchronous, so P1 reading and MQTT keep running while a page is open.
 
 ---
 
 ## MQTT topics
 
-Alle waarden worden verstuurd naar hun eigen topic:
+Every value has its own topic: `<root>/<sensor>/state`. Values are integers; Home Assistant divides by 1000 via the discovery `value_template`.
 
-```
-{MQTT_ROOT_TOPIC}/{sensor_id}/state
-```
+| Topic | Description | Unit |
+|---|---|---|
+| `consumption_low_tarif`, `consumption_high_tarif` | Energy used, tariff 1 / 2 | Wh (÷1000 = kWh) |
+| `returndelivery_low_tarif`, `returndelivery_high_tarif` | Energy returned, tariff 1 / 2 | Wh |
+| `actual_consumption`, `actual_returndelivery` | Current total power | W (÷1000 = kW) |
+| `l1/l2/l3_instant_power_usage`, `..._return` | Power per phase | W |
+| `l1/l2/l3_instant_power_current` | Current per phase | mA (÷1000 = A) |
+| `l1/l2/l3_voltage` | Voltage per phase | mV (÷1000 = V) |
+| `gas_meter_m3` | Gas | dm³ (÷1000 = m³) |
+| `gas_meter_type`, `gas_equipment_id` | Gas meter info | — |
+| `actual_tarif_group` | Current tariff (NL: 1 = low, 2 = normal; BE: 1 = day, 2 = night) | — |
+| `short_power_outages`, `long_power_outages` | Outage counters | — |
+| `short_power_drops`, `short_power_peaks` | Voltage sags / swells | — |
+| `dsrm_version`, `dsrm_datetime`, `dsrm_equipment_id` | Meter info and time | — |
+| `ip_address` | IP address of the ESP | — |
+| `average_demand_quarter`, `max_demand_month` | Belgium only: capacity tariff | W |
 
-Met de standaard root topic `homeassistant/sensor/p1meter`:
+Diagnostics and status:
 
-### Energie
-
-| Topic | Omschrijving | Eenheid |
-|-------|-------------|---------|
-| `.../consumption_low_tarif/state` | Verbruik laag tarief | Wh (÷1000 = kWh) |
-| `.../consumption_high_tarif/state` | Verbruik hoog tarief | Wh (÷1000 = kWh) |
-| `.../returndelivery_low_tarif/state` | Teruglevering laag tarief | Wh (÷1000 = kWh) |
-| `.../returndelivery_high_tarif/state` | Teruglevering hoog tarief | Wh (÷1000 = kWh) |
-
-### Actueel vermogen
-
-| Topic | Omschrijving | Eenheid |
-|-------|-------------|---------|
-| `.../actual_consumption/state` | Totaal actueel verbruik | W (÷1000 = kW) |
-| `.../actual_returndelivery/state` | Totale actuele teruglevering | W (÷1000 = kW) |
-| `.../l1_instant_power_usage/state` | L1 actueel verbruik | W (÷1000 = kW) |
-| `.../l2_instant_power_usage/state` | L2 actueel verbruik | W (÷1000 = kW) |
-| `.../l3_instant_power_usage/state` | L3 actueel verbruik | W (÷1000 = kW) |
-| `.../l1_instant_power_return/state` | L1 actuele teruglevering | W (÷1000 = kW) |
-| `.../l2_instant_power_return/state` | L2 actuele teruglevering | W (÷1000 = kW) |
-| `.../l3_instant_power_return/state` | L3 actuele teruglevering | W (÷1000 = kW) |
-
-### Stroom & spanning
-
-| Topic | Omschrijving | Eenheid |
-|-------|-------------|---------|
-| `.../l1_instant_power_current/state` | L1 stroom | mA (÷1000 = A) |
-| `.../l2_instant_power_current/state` | L2 stroom | mA (÷1000 = A) |
-| `.../l3_instant_power_current/state` | L3 stroom | mA (÷1000 = A) |
-| `.../l1_voltage/state` | L1 spanning | mV (÷1000 = V) |
-| `.../l2_voltage/state` | L2 spanning | mV (÷1000 = V) |
-| `.../l3_voltage/state` | L3 spanning | mV (÷1000 = V) |
-
-### Gas
-
-| Topic | Omschrijving | Eenheid |
-|-------|-------------|---------|
-| `.../gas_meter_m3/state` | Gasverbruik | dm³ (÷1000 = m³) |
-| `.../gas_meter_type/state` | Type gasmeter | — |
-| `.../gas_equipment_id/state` | Serienummer gasmeter | — |
-
-### Status & info
-
-| Topic | Omschrijving |
-|-------|-------------|
-| `.../actual_tarif_group/state` | Huidig tarief (1 = laag, 2 = hoog) |
-| `.../short_power_outages/state` | Aantal korte stroomonderbrekingen |
-| `.../long_power_outages/state` | Aantal lange stroomonderbrekingen |
-| `.../short_power_drops/state` | Aantal korte spanningsdalingen |
-| `.../short_power_peaks/state` | Aantal korte spanningspieken |
-| `.../dsrm_version/state` | DSMR versie van de meter |
-| `.../dsrm_datetime/state` | Datum/tijd van het laatste telegram |
-| `.../dsrm_equipment_id/state` | Serienummer elektriciteitsmeter |
-| `.../ip_address/state` | Huidig IP-adres van de ESP |
-| `.../status` | `online` / `offline` (retained, ook MQTT last will). In veilige modus `offline` |
-| `.../reset_reason/state` | Reden van de laatste start, bv. `Exception 28`, `Hardware watchdog`, `Power On` |
-| `.../crash_count/state` | Aantal crashes kort na elkaar |
-| `.../safe_mode/state` | `ON` / `OFF` |
-| `.../crash/state` | JSON met crash details (ook attributen van de Reset Reason sensor) |
-| `.../event` | Eenmalig per opstart, niet retained: `{"event":"boot"\|"crash"\|"safe_mode", ...}` |
-
-> Waarden worden als integers verstuurd. Home Assistant past via de `value_template` de deling toe bij sensors met HA Auto Discovery.
+| Topic | Description |
+|---|---|
+| `<root>/status` | `online` / `offline` (retained, also the MQTT last will; `offline` in safe mode) |
+| `<root>/reset_reason/state` | Reason of the last start, e.g. `Exception 28`, `Hardware watchdog`, `Power On` |
+| `<root>/crash_count/state` | Consecutive crashes |
+| `<root>/safe_mode/state` | `ON` / `OFF` |
+| `<root>/crash/state` | JSON with crash details |
+| `<root>/event` | Once per start, not retained: `{"event":"boot"|"crash"|"safe_mode", ...}` |
+| `<root>/firmware/state`, `<root>/firmware/latest` | Installed version; latest version (set by Home Assistant, see below) |
 
 ---
 
-## Webinterface
+## Home Assistant
 
-Open `http://{ip-adres}/` in een browser. Eén lichte pagina (opgeslagen in flash, ~18 KB) met:
+### MQTT auto discovery
 
-| Pagina | Inhoud |
-|--------|--------|
-| `/` Dashboard | Live verbruik/teruglevering, grafiek, per fase (W, A, V), meterstanden, gas, netkwaliteit — ververst elke seconde |
-| `/info` | Firmware, uptime, reset-reden, heap/fragmentatie, flash, WiFi (RSSI, IP, MAC), MQTT status en tellers, telegrammen en CRC fouten, langste loop-duur |
-| `/settings` | Update interval, HA discovery en MQTT broker (host/poort/gebruiker/wachtwoord/topic) |
-| `/files` | Bestandsbeheer LittleFS: lijst, bekijken, downloaden, uploaden, verwijderen |
-| `/update` | Toont of er een nieuwere GitHub release is, en firmware update via `.bin` upload met voortgangsbalk |
+With discovery enabled (during setup or on `/settings`), all sensors appear under the device **P1 Meter** (new devices: *P1 Meter &lt;chip id&gt;*), ready for the Energy dashboard. When the ESP goes offline, the sensors become *unavailable* instead of showing the last value.
 
-De pagina haalt zelf data op via `/api/*`; de ESP rendert geen HTML. De webserver is asynchroon, dus de P1 uitlezing en MQTT (ook op 1 seconde) lopen gewoon door terwijl de pagina open staat.
+### Firmware update notification
 
-`curl http://{ip}/` geeft nog steeds `Ok - P1Meter v…` terug; alleen browsers krijgen het dashboard.
+The ESP8266 has too little memory for HTTPS to GitHub, so Home Assistant checks for new releases and passes the version on via MQTT. The P1 meter then shows up under **Settings → Updates** when a new version is out. Add to `configuration.yaml` (adjust the topic if you use a different root topic):
 
-**Wachtwoord:** stel op `/settings` → *Beveiliging* een wachtwoord in (8–32 tekens, gebruiker `admin`). Dan zijn de pagina's en alle acties (herstart, instellingen, upload, bestanden) beveiligd, en geldt het wachtwoord na een herstart ook voor Arduino OTA. Zolang er geen wachtwoord is, toont elke pagina een oranje waarschuwing. Vergeten? Installeer dan opnieuw via USB met "wissen".
+```yaml
+rest:
+  - resource: https://api.github.com/repos/wpbezemer/esp8266_p1meter/releases/latest
+    scan_interval: 21600   # every 6 hours
+    sensor:
+      - name: P1 meter latest firmware
+        unique_id: p1meter_latest_firmware
+        value_template: "{{ value_json.tag_name | replace('v', '') }}"
 
-**Bescherming tegen andere websites (CSRF):** acties die iets wijzigen werken alleen met **POST** en de header `X-P1-Request: 1`. Een andere website kan die header niet meesturen, dus een kwaadaardige pagina kan de P1 meter niet via je browser aansturen. De webinterface doet dit vanzelf; voor scripts en Home Assistant zie de voorbeelden hieronder. Alleen-lezen aanroepen (`/telegram`, `/api/live`, `/version`, `/interval`, `/update/check`) werken gewoon met GET.
+automation:
+  - alias: "P1 meter: latest firmware version to MQTT"
+    trigger:
+      - platform: state
+        entity_id: sensor.p1_meter_latest_firmware
+      - platform: homeassistant
+        event: start
+    condition:
+      - condition: template
+        value_template: "{{ states('sensor.p1_meter_latest_firmware') not in ['unknown', 'unavailable', ''] }}"
+    action:
+      - service: mqtt.publish
+        data:
+          topic: homeassistant/sensor/p1meter/firmware/latest
+          payload: "{{ states('sensor.p1_meter_latest_firmware') }}"
+          retain: true
+```
 
-### Extra API endpoints
-
-| Methode | Endpoint | Omschrijving |
-|---------|----------|-------------|
-| `GET` | `/api/live` | Actuele waarden (compact JSON) |
-| `GET` | `/api/info` | Device info en statistieken |
-| `GET` / `POST` | `/api/settings` | Instellingen lezen / wijzigen (alleen meegestuurde velden) |
-| `GET` | `/api/raw` | Ruw telegram (debug): eerst `202` terwijl het volgende geldige telegram wordt opgevangen, daarna `200` met de tekst. `?free=1` geeft het geheugen vrij |
-| `GET` | `/api/fs/list` | Bestanden op LittleFS |
-| `GET` | `/api/fs/file?path=/x[&download=1]` | Bestand bekijken / downloaden |
-| `POST` | `/api/fs/upload` | Bestand uploaden (multipart) |
-| `POST` | `/api/fs/delete` | Bestand verwijderen (`path=`) |
-
----
-
-## Crash bewaking en veilige modus
-
-Bedoeld voor beheer op afstand: als er iets misgaat wil je het weten, en de ESP moet bereikbaar blijven.
-
-**Crash-info.** Bij een crash (exception, watchdog, panic) legt de ESP de reden, de fout-adressen, de uptime, het vrije geheugen en de tijd van de meter vast in RTC geheugen. Na de herstart zie je dat op `/info` (kaart *Stabiliteit*) en in Home Assistant. Een stroomonderbreking wist deze info.
-
-> De adressen (`epc1`, `stack`) zijn te vertalen naar regels code met de **ESP Exception Decoder** en het `.elf` bestand van precies die build. Bewaar daarom bij elke release de `.elf` (Arduino IDE: *Sketch → Export Compiled Binary* zet die in de `build` map).
-
-**Veilige modus.** Crasht de ESP 3 keer kort na elkaar (binnen 2 minuten na het opstarten), dan start hij in veilige modus:
-- wél: WiFi, alle webpagina's, `/update`, Arduino OTA, MQTT status
-- niet: P1 uitlezing, MQTT data, HA discovery
-
-Zo kun je een foute firmware altijd op afstand vervangen. Een normale herstart (`/restart` of de knop op `/info`) start weer in normale modus. Met `/restart?safe=1` kun je zelf in veilige modus starten.
-
-**MQTT last will.** Valt de ESP weg (crash, stroom, WiFi), dan zet de broker `.../status` op `offline`. Alle P1 sensors in HA gaan dan op *niet beschikbaar* in plaats van de laatste waarde te blijven tonen. De diagnose-sensors (*Reset Reason*, *Crash Count*, *Safe Mode*) blijven zichtbaar.
-
-**WiFi.** Bij verlies van WiFi probeert de ESP elke minuut opnieuw te verbinden en herstart hij na 30 minuten zonder WiFi.
-
-### Home Assistant voorbeelden
-
-Herstart via de API (pas het IP-adres aan):
+### Restart from Home Assistant
 
 ```yaml
 rest_command:
@@ -319,16 +265,18 @@ rest_command:
     method: post
     headers:
       X-P1-Request: "1"
-    # alleen nodig als je een wachtwoord hebt ingesteld:
+    # only if you set a password:
     username: admin
     password: !secret p1meter_password
 ```
 
-Automatisch herstarten uit veilige modus, maximaal één keer per uur (anders kan een foute firmware blijven rondgaan: herstart → 3 crashes → veilige modus → herstart ...):
+### Automation examples
+
+Restart out of safe mode, at most once an hour (otherwise a bad firmware could loop: restart → 3 crashes → safe mode → restart …):
 
 ```yaml
 automation:
-  - alias: "P1 meter: herstart uit veilige modus"
+  - alias: "P1 meter: restart out of safe mode"
     mode: single
     trigger:
       - platform: state
@@ -343,15 +291,15 @@ automation:
     action:
       - service: notify.notify
         data:
-          message: "P1 meter in veilige modus na crash: {{ states('sensor.p1_meter_reset_reason') }}. Herstart..."
+          message: "P1 meter in safe mode after a crash: {{ states('sensor.p1_meter_reset_reason') }}. Restarting..."
       - service: rest_command.p1meter_restart
 ```
 
-Melding bij elke crash (via het MQTT event):
+Notify on every crash (MQTT event):
 
 ```yaml
 automation:
-  - alias: "P1 meter: crash melding"
+  - alias: "P1 meter: crash"
     trigger:
       - platform: mqtt
         topic: "homeassistant/sensor/p1meter/event"
@@ -364,560 +312,163 @@ automation:
           message: "P1 meter {{ trigger.payload_json.event }}: {{ trigger.payload_json.reason }} ({{ trigger.payload_json.crash_count }}x)"
 ```
 
-Melding als de meter offline is:
+> Entity names depend on your installation; check them under *Settings → Devices → P1 Meter*.
 
-```yaml
-automation:
-  - alias: "P1 meter: offline"
-    trigger:
-      - platform: state
-        entity_id: sensor.p1_meter_actual_power_consumption
-        to: "unavailable"
-        for: "00:05:00"
-    action:
-      - service: notify.notify
-        data:
-          message: "P1 meter is al 5 minuten offline"
-```
+---
 
-> De entity-namen hangen af van je HA installatie; controleer ze onder *Instellingen → Apparaten → P1 Meter*. Zonder ingesteld wachtwoord laat je `username` en `password` weg uit de `rest_command`.
+## DSMR network port
+
+The P1 meter can pass the raw telegrams through on a network port, like a "ser2net" P1 reader. This works with the built-in Home Assistant **DSMR Smart Meter** integration (no MQTT broker needed), Domoticz (*P1 Smart Meter with LAN interface*), DSMR-reader and similar tools.
+
+1. Enable **DSMR network port** on `/settings` (port `8088`, configurable with `DSMR_TCP_PORT` in `variables.h`).
+2. Home Assistant: **Settings → Devices & services → Add integration → DSMR Smart Meter**, enter `socket://<ip>:8088`, DSMR version **5** (Netherlands) or **5B** (Belgium).
+
+MQTT and the DSMR port can run at the same time. Max. 2 simultaneous connections; a connection that cannot keep up is dropped so P1 reading never blocks.
+
+---
+
+## Belgian meters
+
+Belgian (Fluvius) meters are supported, including the **capacity tariff**: `average_demand_quarter` (current quarter-hour average) and `max_demand_month` (highest quarter this month), as MQTT/Home Assistant sensors and on the dashboard. Gas (`0-1:24.2.3`), version (`0-0:96.1.4`) and gas meter ID (`0-1:96.1.1`) are read too. The capacity fields only appear when the meter sends them.
+
+---
+
+## Security
+
+- **Password:** set it on `/settings` → *Security* (8–32 characters, user `admin`). It protects the pages and all actions, and after a restart also Arduino OTA. Without a password every page shows a warning. Forgotten? Reinstall over USB with *erase*.
+- **CSRF protection:** actions that change something only work with **POST** and the header `X-P1-Request: 1`. Another website cannot add that header, so a malicious page cannot control the P1 meter through your browser. The web interface does this automatically.
+- Read-only calls (`/telegram`, `/api/live`, `/version`, `/interval`, `/update/check`) work with a plain GET, without login.
+
+---
+
+## Crash monitoring and safe mode
+
+- **Crash details:** on a crash (exception, watchdog, panic, brownout on the C3), the reason, addresses, uptime, free memory and meter time are kept in RTC memory and shown on `/info` and in Home Assistant after the restart. Decode the addresses with the **ESP Exception Decoder** and the `.elf` file from the release.
+- **Safe mode:** after 3 crashes shortly after each other, the ESP starts with WiFi, the web pages, `/update` and OTA only (no P1 reading, no MQTT data). A bad firmware can always be replaced remotely. A normal restart (`/restart`) returns to normal mode; `/restart?safe=1` starts in safe mode on purpose.
+- **WiFi:** reconnects every minute, restarts after 30 minutes without WiFi.
+
+---
+
+## Multiple P1 meters on one network
+
+Each P1 meter has its own **device name**, used for `http://<name>.local/`, the MQTT client ID, Arduino OTA and the router hostname.
+
+- **New installations:** unique automatically, e.g. `p1meter-9f4ac7`, with their own root topic and Home Assistant device.
+- **Installations from before 2.13.0:** keep `p1meter` and their Home Assistant device, so sensors and history stay.
+- **Change it:** `/settings` → *Device*.
+
+---
+
+## Firmware updates
+
+- **Web:** `/update` shows the current and latest version (checked by your browser at GitHub; the ESP never connects to the internet) with a download button for the right file (`firmware.bin` for ESP8266, `firmware-esp32c3.bin` for the C3). Upload it on the same page.
+- **Notification:** a banner on every page and, with the YAML above, in Home Assistant.
+- **Arduino OTA:** port `8266`, hostname = device name, password = the web password (or `OTA_PASSWORD` if none is set).
 
 ---
 
 ## REST API
 
-De ESP biedt een HTTP API op poort 80.
+Base URL `http://<ip>/`. Actions (POST) need the header `X-P1-Request: 1`, and login if a password is set. An old GET on an action returns `405` with an explanation.
 
-**Basis-URL:** `http://{ip-adres}/{endpoint}`
-
-### Overzicht endpoints
-
-> Sinds 2.12.0 zijn de acties (`POST`) alleen bereikbaar met de header `X-P1-Request: 1`, en met login als er een wachtwoord is ingesteld. Een oude `GET` op zo'n adres geeft `405` met uitleg.
-
-| Methode | Endpoint | Omschrijving |
-|---------|----------|-------------|
-| `GET` | `/` | Status + versienummer |
-| `GET` | `/version` | Alleen versienummer |
-| `POST` | `/restart` | Herstart de ESP (normale modus, ook vanuit veilige modus). `?safe=1` = herstart in veilige modus |
-| `POST` | `/haon` | HA Auto Discovery inschakelen |
-| `POST` | `/haoff` | HA Auto Discovery uitschakelen |
-| `GET` | `/interval` | Huidig update interval opvragen |
-| `POST` | `/interval/set?seconds={n}` | Update interval instellen |
-| `POST` | `/mqtt?server={ip}` | MQTT server bijwerken |
-| `GET` | `/telegram` | Laatste telegram als JSON |
-| `GET` | `/update` | Web firmware updater pagina |
-| `GET` | `/update/check` | Huidige versie en GitHub repo als JSON |
-| `POST` | `/update/upload` | Firmware uploaden als .bin bestand |
-
----
-
-### `GET /`
-
-**Response:**
-```
-Ok - P1Meter v2.7.0
-```
-
----
-
-### `GET /version`
-
-Handig voor scripts of automatische update checks.
-
-**Response:**
-```
-2.7.0
-```
-
----
-
-### `POST /restart`
-
-Herstart de ESP na 5 seconden.
-
-**Response:**
-```
-Server is restarting in 5 seconds, restarting can take up to 1 minute...
-```
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/` | Dashboard for browsers; `Ok - P1Meter v…` for scripts |
+| `GET` | `/version` | Firmware version |
+| `GET` | `/telegram` | Last valid telegram as JSON with units |
+| `GET` | `/api/live` | Current values, compact JSON |
+| `GET` | `/api/info` | Device info and statistics |
+| `GET` / `POST` | `/api/settings` | Read / change settings (only the fields sent) |
+| `GET` | `/api/raw` | Raw telegram for debugging (`202` while capturing, then `200`; `?free=1` frees the memory) |
+| `GET` | `/interval` | Current MQTT interval |
+| `POST` | `/interval/set?seconds=<1-3600>` | Set the interval (no restart) |
+| `POST` | `/restart` | Restart (`?safe=1` = safe mode) |
+| `POST` | `/haon`, `/haoff` | Home Assistant discovery on / off |
+| `POST` | `/mqtt?server=<host>` | Change the MQTT server (restarts) |
+| `GET` | `/update/check` | Version, platform, repository |
+| `POST` | `/update/upload` | Firmware upload (multipart) |
+| `GET` | `/api/fs/list`, `/api/fs/file?path=` | Files on LittleFS |
+| `POST` | `/api/fs/upload`, `/api/fs/delete` | Upload / delete a file |
 
 ```bash
-curl -X POST -H "X-P1-Request: 1" http://192.168.1.x/restart
+curl http://192.168.1.50/api/live
+curl -X POST -H "X-P1-Request: 1" -u admin:yourpassword http://192.168.1.50/restart
+curl -X POST -H "X-P1-Request: 1" "http://192.168.1.50/interval/set?seconds=5"
 ```
 
 ---
 
-### `POST /haon`
+## ESP32-C3 (LOLIN C3 mini)
 
-Schakelt Home Assistant Auto Discovery **in**. Stuurt direct de config-berichten naar MQTT. Opgeslagen in EEPROM.
+The same firmware runs on an ESP32-C3: much more memory (~280 KB free instead of ~25 KB) and the P1 data on its own UART, so USB stays free for flashing and debugging even with the P1 cable connected. *Not yet tested on hardware.*
 
-**Response:**
-```
-Ok - HA Discovery is on
-```
-
-```bash
-curl -X POST -H "X-P1-Request: 1" http://192.168.1.x/haon
-```
+- **Browser installation** detects the C3 automatically; **updates** via `/update` pick `firmware-esp32c3.bin`.
+- **Arduino IDE:** board *ESP32C3 Dev Module*, *USB CDC On Boot: Enabled*, *Partition Scheme: Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)*. Use **Async TCP** instead of ESP Async TCP.
+- **P1 data pin:** `P1_RX_PIN` in `variables.h`, GPIO20 by default (the RX position, same as RX on the D1 mini).
+- **First flash does not work?** Hold the BOOT button while plugging in USB and try again.
 
 ---
 
-### `POST /haoff`
+## Configuration
 
-Schakelt Home Assistant Auto Discovery **uit**. Stuurt lege retained berichten zodat HA de sensors verwijdert. Opgeslagen in EEPROM.
+Most settings can be changed in the web interface. Compile-time defaults are in `esp8266_p1meter/variables.h`:
 
-**Response:**
-```
-Ok - HA Discovery is off
-```
+| Setting | Default | Description |
+|---|---|---|
+| `UPDATE_INTERVAL` | 60000 ms | Initial MQTT interval (later via `/settings`) |
+| `WIFI_RECONNECT_INTERVAL` / `WIFI_RESTART_AFTER` | 1 min / 30 min | WiFi recovery |
+| `MQTT_RECONNECT_INTERVAL` | 5000 ms | MQTT reconnect interval |
+| `HOSTNAME` | `p1meter` | Name for installations from before 2.13.0 |
+| `MQTT_ROOT_TOPIC` | `homeassistant/sensor/p1meter` | Default root topic |
+| `HA_DISCOVERY_PREFIX` | `homeassistant` | Discovery prefix (firmware update entity) |
+| `DSMR_TCP_PORT` | 8088 | DSMR network port |
+| `P1_RX_PIN` | 20 | ESP32-C3 P1 data pin |
+| `WIFI_AP_PASSWORD` | empty | Password for the setup access point (min. 8 characters) |
+| `OTA_PASSWORD` | `admin` | Arduino OTA password while no web password is set |
+| `WEB_USER` / `WEB_PASS` | empty | Defaults if no password is set in the web interface |
+| `GITHUB_USER` / `GITHUB_REPO` | `wpbezemer` / `esp8266_p1meter` | Repository for the version check |
 
-```bash
-curl -X POST -H "X-P1-Request: 1" http://192.168.1.x/haoff
-```
+**Fallback WiFi:** copy `secrets.h.example` to `secrets.h` and fill in your WiFi. If the ESP has no saved WiFi, it connects with these instead of waiting in the setup network. `secrets.h` is not in git; never publish a `.bin` built with it.
 
----
-
-### `GET /interval`
-
-Geeft het huidige update interval terug.
-
-**Response:**
-```
-Update interval: 5000 ms (5.0 sec)
-```
-
-```bash
-curl http://192.168.1.x/interval
-```
+**Debug output:** set `#define DEBUG 1` in the `.ino` (Serial, 115200 baud). On the ESP8266 this shares the P1 UART; on the C3 it goes over USB.
 
 ---
 
-### `POST /interval/set?seconds={n}`
+## Tests and releases
 
-Stelt het update interval in. Werkt **direct zonder herstart** en wordt opgeslagen in EEPROM.
-
-**Parameters:**
-
-| Parameter | Verplicht | Waarde |
-|-----------|-----------|--------|
-| `seconds` | Ja | 1 t/m 3600 |
-
-**Response (success):**
-```
-Update interval set to 5 seconds. No restart needed.
-```
-
-**Foutmeldingen:**
-
-| Input | Response |
-|-------|----------|
-| `?seconds=0` | `Invalid value: minimum is 1 second. The P1 meter sends at most 1 telegram per second.` |
-| `?seconds=abc` | `Invalid value: 'abc' is not a number.` |
-| `?seconds=9999` | `Invalid value: maximum is 3600 seconds (1 hour).` |
-
-```bash
-curl -X POST -H "X-P1-Request: 1" "http://192.168.1.x/interval/set?seconds=5"   # 5 seconden
-curl -X POST -H "X-P1-Request: 1" "http://192.168.1.x/interval/set?seconds=1"   # maximale snelheid
-curl -X POST -H "X-P1-Request: 1" "http://192.168.1.x/interval/set?seconds=60"  # standaard
-```
-
-> De instelling blijft actief na een herstart. Na een verse flash geldt de standaard uit `variables.h` (60 seconden).
-
----
-
-### `POST /mqtt?server={ip}`
-
-Werkt het MQTT server-adres bij, slaat het op in EEPROM en herstart de ESP automatisch.
-
-**Parameters:**
-
-| Parameter | Verplicht | Omschrijving |
-|-----------|-----------|-------------|
-| `server` | Ja | IP-adres of hostname van de MQTT broker |
-
-**Response (success):**
-```
-MQTT server updated successfully!
-```
-
-```bash
-curl -X POST -H "X-P1-Request: 1" "http://192.168.1.x/mqtt?server=192.168.1.20"
-```
-
----
-
-### `GET /telegram`
-
-Geeft het meest recent ontvangen en geverifieerde telegram terug als JSON. Wordt bijgewerkt bij elke succesvolle CRC-check en direct uit RAM geserveerd (sinds v2.8.0 niet meer elke cyclus naar flash geschreven).
-
-> Sinds v2.8.0 is `rawtelegram` standaard leeg (`[]`) om 4 KB RAM te besparen. Het wordt alleen gevuld in de 5 minuten nadat je een ruw telegram hebt opgevraagd via `/api/raw` of de knop **Ruw telegram ophalen** op `/info`.
-
-**Response (voorbeeld):**
-```json
-{
-  "device": {
-    "ip_address": "192.168.1.50",
-    "dsrm_version": "50",
-    "dsrm_timestamp": "250101120000W",
-    "dsrm_equipment_id": "E0000000000000000"
-  },
-  "readings": {
-    "consumption_low_tarif":  { "value": 1234.567, "unit": "kWh" },
-    "consumption_high_tarif": { "value": 2345.678, "unit": "kWh" },
-    "return_low_tarif":       { "value": 100.000,  "unit": "kWh" },
-    "return_high_tarif":      { "value": 200.000,  "unit": "kWh" }
-  },
-  "actuals": {
-    "actual_consumption": { "value": 1.234, "unit": "kW" },
-    "actual_return":      { "value": 0.000, "unit": "kW" },
-    "tarif": 2
-  },
-  "l1": {
-    "power":        { "value": 0.800, "unit": "kW" },
-    "power_return": { "value": 0.000, "unit": "kW" },
-    "current":      { "value": 3,     "unit": "A"  },
-    "voltage":      { "value": 233,   "unit": "V"  }
-  },
-  "l2": { "...": "..." },
-  "l3": { "...": "..." },
-  "gas": {
-    "gas_delivered":    { "value": 987.654, "unit": "m3" },
-    "gas_equipment_id": "G0000000000000000",
-    "gas_meter_type":   "003"
-  },
-  "status": {
-    "short_power_outage": 3,
-    "long_power_outage":  1,
-    "short_power_drops":  0,
-    "short_power_peaks":  0
-  },
-  "rawtelegram": [
-    "/XMX5LGBBLA4415650678",
-    "...",
-    "!ABCD"
-  ]
-}
-```
-
-```bash
-curl http://192.168.1.x/telegram
-```
-
-**Gebruik in Home Assistant (RESTful sensor):**
-```yaml
-sensor:
-  - platform: rest
-    name: P1 Telegram
-    resource: http://192.168.1.x/telegram
-    json_attributes:
-      - readings
-      - actuals
-      - l1
-      - l2
-      - l3
-      - gas
-    value_template: "{{ value_json.device.dsrm_timestamp }}"
-```
-
----
-
-### `GET /update/check`
-
-Geeft de huidige versie en de GitHub repo terug. De ESP maakt zelf geen verbinding met GitHub.
-
-**Response:**
-```json
-{
-  "success": true,
-  "current": "2.8.0",
-  "repo": "wpbezemer/esp8266_p1meter",
-  "free_heap": 17984
-}
-```
-
-```bash
-curl http://192.168.1.x/update/check
-```
-
----
-
-## Home Assistant Auto Discovery
-
-Wanneer HA Discovery ingeschakeld is, publiceert de ESP automatisch MQTT config-berichten zodat alle sensors direct in Home Assistant verschijnen — zonder handmatige YAML configuratie.
-
-**Inschakelen:**
-- Via de configuratiepagina van WiFiManager bij eerste setup
-- Of achteraf via de API: `POST /haon` (of de instellingenpagina)
-
-**Uitschakelen:**
-- Via de API: `POST /haoff` — stuurt lege retained berichten zodat HA de sensors verwijdert
-
-De sensors verschijnen in Home Assistant onder het device **"P1 Meter"**. Alle sensors zijn aan hetzelfde device gekoppeld, inclusief de update status sensors.
-
-**Automatisch geconfigureerde sensor-types:**
-
-| Type | HA device_class | HA state_class | Eenheid |
-|------|----------------|----------------|---------|
-| Vermogen | `power` | `measurement` | kW |
-| Stroom | `current` | `measurement` | A |
-| Spanning | `voltage` | `measurement` | V |
-| Energie | `energy` | `total_increasing` | kWh |
-| Gas | `gas` | `total_increasing` | m³ |
-| Tarief, ID's, datum | — | — | — |
-| Update beschikbaar | — | — | `true` / `false` |
-| Laatste versie | — | — | versienummer |
-
----
-
-## JSON Telegram endpoint
-
-Zie `GET /telegram` in de REST API sectie hierboven.
-
----
-
-## OTA updates
-
-### Via Arduino IDE
-
-1. Ga naar **Tools → Port**
-2. Onder **Network ports** verschijnt `p1meter at 192.168.x.x`
-3. Selecteer die poort
-4. Upload zoals normaal — de IDE vraagt om het OTA wachtwoord
-
-**Werkt het device niet in de lijst?**
-- Controleer of je PC op hetzelfde netwerk/VLAN zit als de ESP
-- Op Windows kan de firewall mDNS blokkeren — voeg een inbound rule toe voor UDP poort 5353 en 8266
-- Als alternatief: gebruik `espota.py` via de command line
-
-**Via command line (`espota.py`):**
-```bash
-python "C:\...\tools\espota.py" -i 192.168.1.x -p 8266 -a admin -f firmware.bin
-```
-
-`espota.py` is te vinden in `%APPDATA%\Arduino15\packages\esp8266\hardware\esp8266\{versie}\tools\`
-
-**OTA poort:** `8266`  
-**Hostname:** `p1meter` (aanpasbaar via `HOSTNAME` in `variables.h`)  
-**Wachtwoord:** instelbaar via `OTA_PASSWORD` in `variables.h` — standaard `admin`, **verander dit**
-
----
-
-## Firmware update via web
-
-Navigeer naar `http://{ip-adres}/update` voor de web updater. Deze pagina biedt:
-
-### Versiecheck
-De pagina vraagt **vanuit je browser** de laatste release op bij de GitHub API (`api.github.com/repos/{GITHUB_USER}/{GITHUB_REPO}/releases/latest`). Is die nieuwer, dan krijg je een downloadknop voor de `.bin` uit de release en een link naar de release notes. De ESP zelf maakt geen verbinding met GitHub — dat scheelt heap (geen BearSSL/HTTPS op de ESP) en er is geen proxy zoals githack meer nodig.
-
-Hang bij een release het gecompileerde bestand als asset (bijvoorbeeld `firmware.bin`) aan de GitHub release; de versie wordt uit de tag gehaald (`v2.8.0` of `2.8.0`).
-
-### Update via .bin bestand
-Upload een lokaal gecompileerd of gedownload `.bin` bestand. Exporteer dit vanuit Arduino IDE via **Sketch → Export Compiled Binary**. De pagina toont een voortgangsbalk en herlaadt zodra de ESP terug is.
-
-> Sinds v2.8.0 zijn de automatische versiecheck op de ESP, auto-update, de "download van GitHub" knop en de MQTT/HA sensors `update_available` en `latest_version` verwijderd. Bij de eerste MQTT verbinding ruimt v2.8.0 de oude retained berichten van die twee sensors op. `version.json` wordt alleen nog gebruikt door apparaten die v2.7 of ouder draaien.
-
----
-
-## Meerdere P1 meters in één netwerk
-
-Elke P1 meter heeft een eigen **apparaatnaam**. Die wordt gebruikt voor het adres (`http://<naam>.local/`), de MQTT verbinding, Arduino OTA en de naam in je router.
-
-- **Nieuwe installatie:** automatisch uniek, bijvoorbeeld `p1meter-9f4ac7` (met de chip ID). Ook het MQTT root topic (`homeassistant/sensor/p1meter-9f4ac7`) en het apparaat in Home Assistant (*P1 Meter 9f4ac7*) zijn dan uniek.
-- **Bestaande installatie (van vóór 2.13.0):** houdt de naam `p1meter`, het root topic en het apparaat *P1 Meter* in Home Assistant, zodat je sensors en hun geschiedenis blijven.
-- **Wijzigen:** `/settings` → *Apparaat*. De P1 meter herstart daarna.
-
-> Het MQTT topic voor de firmware update melding volgt het root topic: `{root}/firmware/latest`. Heeft een apparaat een ander root topic, pas dan het topic in de Home Assistant automation aan (of maak er een per apparaat).
-
-## DSMR netwerkpoort (Home Assistant zonder MQTT)
-
-De P1 meter kan de ruwe telegrammen ook doorgeven via een netwerkpoort, zoals een "ser2net" P1 lezer. Dan werkt de standaard **DSMR Slimme Meter** integratie van Home Assistant, ook zonder MQTT broker. Andere tools die een P1 netwerkpoort lezen (zoals DSMR-reader) werken op dezelfde manier.
-
-1. Zet op `/settings` **DSMR netwerkpoort** aan (poort `8088`, in te stellen met `DSMR_TCP_PORT` in `variables.h`).
-2. Home Assistant: **Instellingen → Apparaten en diensten → Integratie toevoegen → DSMR Slimme Meter**.
-3. Kies **Netwerk**, vul het IP-adres van de P1 meter in en poort **8088**. DSMR versie: **5** (Nederland) of **5B** (België).
-
-MQTT en de DSMR poort kunnen tegelijk aan staan. Maximaal 2 gelijktijdige verbindingen; een verbinding die de data niet bijhoudt wordt verbroken, zodat de P1 uitlezing nooit blokkeert.
-
-## Belgische meters
-
-De firmware leest ook de velden van Belgische (Fluvius) meters:
-
-| Topic | Omschrijving | Eenheid |
-|-------|-------------|---------|
-| `.../average_demand_quarter/state` | Huidig kwartiergemiddelde (capaciteitstarief) | W (÷1000 = kW) |
-| `.../max_demand_month/state` | Hoogste kwartierpiek deze maand | W (÷1000 = kW) |
-
-Ook het gas (`0-1:24.2.3`), de versie (`0-0:96.1.4`) en de gasmeter ID (`0-1:96.1.1`) van Belgische meters worden gelezen. De capaciteitsvelden verschijnen pas (in MQTT, Home Assistant, het dashboard en `/telegram`) als de meter ze stuurt; op Nederlandse meters zie je ze dus niet.
-
-> Let op: op Belgische meters betekent tarief 1 *dag* en 2 *nacht*, in Nederland is 1 *laag* en 2 *normaal*.
-
-## Update melding in Home Assistant
-
-De ESP8266 heeft te weinig geheugen voor een HTTPS verbinding met GitHub. Daarom doet Home Assistant de versiecheck en geeft het resultaat via MQTT door. De P1 meter verschijnt dan in HA onder **Instellingen → Updates** zodra er een nieuwe versie is, met een link naar de release. Ook `/update` en `/info` laten de versie zien die HA doorgaf.
-
-Hoe het werkt:
-- De ESP meldt een **update entiteit** "P1 Meter Firmware" aan (HA discovery moet aan staan) en publiceert zijn eigen versie op `{root}/firmware/state`.
-- Home Assistant vraagt elke 6 uur bij GitHub de nieuwste release op en zet die versie (retained) op `{root}/firmware/latest`.
-- Installeren gaat zoals altijd via `/update` op de P1 meter: downloaden en uploaden.
-
-Zet dit in `configuration.yaml` (pas het topic aan als je een ander root topic gebruikt) en herstart Home Assistant:
-
-```yaml
-rest:
-  - resource: https://api.github.com/repos/wpbezemer/esp8266_p1meter/releases/latest
-    scan_interval: 21600   # elke 6 uur
-    sensor:
-      - name: P1 meter nieuwste firmware
-        unique_id: p1meter_nieuwste_firmware
-        value_template: "{{ value_json.tag_name | replace('v', '') }}"
-
-automation:
-  - alias: "P1 meter: nieuwste firmware versie naar MQTT"
-    trigger:
-      - platform: state
-        entity_id: sensor.p1_meter_nieuwste_firmware
-      - platform: homeassistant
-        event: start
-    condition:
-      - condition: template
-        value_template: "{{ states('sensor.p1_meter_nieuwste_firmware') not in ['unknown', 'unavailable', ''] }}"
-    action:
-      - service: mqtt.publish
-        data:
-          topic: homeassistant/sensor/p1meter/firmware/latest
-          payload: "{{ states('sensor.p1_meter_nieuwste_firmware') }}"
-          retain: true
-```
-
-Een melding op je telefoon bij een nieuwe versie (optioneel):
-
-```yaml
-automation:
-  - alias: "P1 meter: firmware update beschikbaar"
-    trigger:
-      - platform: state
-        entity_id: update.p1_meter_firmware
-        to: "on"
-    action:
-      - service: notify.notify
-        data:
-          message: "Nieuwe P1 meter firmware: v{{ state_attr('update.p1_meter_firmware', 'latest_version') }}. Installeer via http://p1meter.local/update"
-```
-
-> Controleer de entity-namen onder *Instellingen → Apparaten → P1 Meter*. Met een ESP32-C3 kan de ESP de check later zelf doen en met één klik installeren; voor de ESP8266 is dit de manier.
-
-## Tests
-
-`tests/` bevat tests die op een gewone computer draaien (g++ en Python 3). Ze gebruiken de echte functies uit de firmware en controleren:
-
-- de uitlezing van een Nederlands en een Belgisch telegram (alle waarden, capaciteitstarief, gas)
-- CRC: beschadigde telegrammen worden geteld en overgeslagen, lange regels houden de CRC geldig
-- de DSMR netwerkpoort en het ruwe telegram: byte voor byte gelijk aan wat de meter stuurt
-- de crash bewaking (crash-reeks, veilige modus, herstart, stabiel)
-- de apparaat identiteit (bestaande installatie houdt haar naam, nieuwe krijgt een unieke)
+`tests/` contains host tests (g++ and Python 3) that use the real firmware functions: Dutch and Belgian telegrams, CRC handling and long lines, the DSMR port and raw telegram (byte for byte), crash monitoring, device identity and the Improv protocol.
 
 ```bash
 python3 tests/run_tests.py
 ```
 
-De GitHub Action draait de tests bij elke push, vóór het compileren. Faalt een test, dan wordt er niet gebouwd en geen release gemaakt.
+The GitHub Action runs the tests on every push, then builds ESP8266 (two library versions) and ESP32-C3 with pinned versions. A release:
 
-## Een release maken
-
-De GitHub Action `.github/workflows/firmware.yml` compileert de firmware bij elke push en pull request (compileerfouten zie je direct op GitHub). Een release gaat zo:
-
-1. Verhoog `APPVERSION` in `esp8266_p1meter/settings.h` en voeg een kopje `## X.Y.Z` toe aan `RELEASE_NOTES.md`.
-2. Merge naar `master`. De Action bouwt de firmware en werkt de installatiepagina bij.
-3. Maak op GitHub een release: **Releases → Draft a new release → Choose a tag:** `vX.Y.Z` (*Create new tag on publish*, target `master`) → **Publish release**. De Action controleert dat de tag gelijk is aan `APPVERSION` en hangt `firmware.bin` en `firmware.elf` aan de release. Laat je de beschrijving leeg, dan vult hij de release notes in.
-
-Eenmalig nodig: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-
-De release-build bevat nooit `secrets.h` (die staat niet in git).
-
-## Debug modus
-
-Standaard is alle Serial output uitgeschakeld in productie. Schakel in via `variables.h` of bovenaan het `.ino` bestand:
-
-```cpp
-#define DEBUG 1  // 0 = uit (productie), 1 = aan (ontwikkeling)
-```
-
-Met `DEBUG 1` verschijnt in de Serial monitor (115200 baud):
-- MQTT publish per topic
-- Delta detection — hoeveel topics verstuurd per cyclus
-- WiFi en MQTT reconnect pogingen
-- CRC validatie per telegram
+1. Bump `APPVERSION` in `esp8266_p1meter/settings.h` and add a `## X.Y.Z` section to [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
+2. Merge to `master` (the installation page updates automatically).
+3. On GitHub: **Releases → Draft a new release**, tag `vX.Y.Z` (*create new tag on publish*, target `master`) → **Publish**. The Action checks the tag against `APPVERSION` and attaches the firmware files.
 
 ---
 
-## Instellingen aanpassen
+## Related projects
 
-De meeste instellingen staan in `variables.h` en worden eenmalig bij het flashen ingesteld. Het update interval, HA discovery en de MQTT instellingen zijn daarna ook via `/settings` of de API aan te passen.
+| Project | Description |
+|---|---|
+| [ha-energie-overzicht-card](https://github.com/wpbezemer/ha-energie-overzicht-card) | Home Assistant card: grid usage, solar production and return, self-sufficiency |
+| [ha-energie-card-3fase](https://github.com/wpbezemer/ha-energie-card-3fase) | Home Assistant card: per-phase detail for 3-phase meters with history chart |
 
-| Instelling | Standaard | Omschrijving |
-|-----------|-----------|-------------|
-| `DEBUG` | `0` | Zet op `1` voor Serial output tijdens ontwikkeling |
-| `UPDATE_INTERVAL` | `60000` (60 sec) | Standaard interval bij eerste flash — daarna via `/interval/set` |
-| `WIFI_RECONNECT_INTERVAL` | 1 minuut | Wachttijd tussen extra WiFi reconnect-pogingen |
-| `WIFI_RESTART_AFTER` | 30 minuten | Herstart als WiFi zo lang weg is |
-| `WIFI_AP_PASSWORD` | leeg | Wachtwoord voor het setup access point (min. 8 tekens). Leeg = open netwerk `ESP...` |
-| `WEB_USER` / `WEB_PASS` | leeg | Standaard gebruikersnaam/wachtwoord als er op `/settings` niets is ingesteld. Liever: wachtwoord instellen op `/settings` |
-| `MQTT_RECONNECT_INTERVAL` | `5000` (5 sec) | Wachttijd tussen MQTT reconnect-pogingen |
-| `HOSTNAME` | `p1meter` | Naam voor installaties van vóór 2.13.0; nieuwe apparaten krijgen `p1meter-<chip id>`. Wijzigen kan op `/settings` |
-| `MQTT_ROOT_TOPIC` | `homeassistant/sensor/p1meter` | MQTT root topic |
-| `OTA_PASSWORD` | `admin` | Arduino OTA wachtwoord zolang er op `/settings` geen wachtwoord is ingesteld |
-| `GITHUB_USER` | `wpbezemer` | GitHub gebruikersnaam (versie-melding op `/update`) |
-| `GITHUB_REPO` | `esp8266_p1meter` | GitHub repository naam (versie-melding op `/update`) |
-
-Instellingen in `settings.h` (buffergroottes, timeouts, versienummer) hoeven normaal niet aangepast te worden.
-
-### EEPROM adresmap
-
-| Adres | Grootte | Inhoud |
-|-------|---------|--------|
-| 0–63 | 64 bytes | MQTT hostname |
-| 64–69 | 6 bytes | MQTT poort |
-| 70–101 | 32 bytes | MQTT gebruikersnaam |
-| 102–133 | 32 bytes | MQTT wachtwoord |
-| 134–165 | 32 bytes | MQTT root topic |
-| 166 | 1 byte | Instellingen beschikbaar vlag |
-| 167 | 1 byte | HA Discovery aan/uit |
-| 168–171 | 4 bytes | Update interval (ms) |
-| 172–173 | 2 bytes | Ongebruikt sinds v2.8.0 (was versiecheck / auto-update) |
-
----
-
-## Gerelateerde projecten
-
-Zodra de P1 meter data naar Home Assistant stuurt via MQTT, kun je de data direct visualiseren met deze custom Lovelace cards:
-
-| Project | Omschrijving |
-|---------|-------------|
-| [ha-energie-overzicht-card](https://github.com/wpbezemer/ha-energie-overzicht-card) | Totaaloverzicht van gridverbruik, solar productie en teruglevering — met SVG arc gauge, zelfvoorzieningsgraad en bronverdeling |
-| [ha-energie-card-3fase](https://github.com/wpbezemer/ha-energie-card-3fase) | Detail per fase voor 3-fase meters — geanimeerde vermogenspijltjes, stroom, spanning en voortgangsbalk per fase (L1/L2/L3), inclusief historiek grafiek |
-
-Beide cards ondersteunen HACS-installatie en werken direct met de MQTT topics die deze firmware publiceert.
-
----
-
-## Release notes
-
-Zie [RELEASE_NOTES.md](RELEASE_NOTES.md) voor een volledig overzicht per versie.
+Both work directly with the MQTT topics of this firmware and can be installed with HACS.
 
 ---
 
 ## Credits
 
-Dit project is opgebouwd op het werk van velen. Zonder deze forks en bronnen had dit project niet bestaan:
+| Project | Author | Contribution |
+|---|---|---|
+| [esp8266_p1meter](https://github.com/fliphess/esp8266_p1meter) | fliphess | Original project |
+| [esp8266_p1meter](https://github.com/daniel-jong/esp8266_p1meter) | daniel-jong | DSMR 5 support, hardware UART |
+| [P1-Meter-ESP8266](https://github.com/jantenhove/P1-Meter-ESP8266) | jantenhove | Early ESP8266 P1 implementation |
+| [P1-Meter-ESP8266-MQTT](https://github.com/neographikal/P1-Meter-ESP8266-MQTT) | neographikal | MQTT integration |
+| [Slimme meter uitlezen](http://gejanssen.com/howto/Slimme-meter-uitlezen/) | gejanssen.com | DSMR P1 protocol documentation |
 
-| Project | Auteur | Bijdrage |
-|---------|--------|---------|
-| [esp8266_p1meter](https://github.com/fliphess/esp8266_p1meter) | fliphess | Origineel project — basis P1 uitlezing met SoftwareSerial |
-| [esp8266_p1meter](https://github.com/daniel-jong/esp8266_p1meter) | daniel-jong | DSMR5.0 ondersteuning, overstap naar hardware UART voor stabiele 115200 baud |
-| [esp8266_p1meter](https://github.com/wpbezemer/esp8266_p1meter) | wpbezemer | REST API, HA Auto Discovery, WiFiManager, web OTA updater, LittleFS telegram opslag |
-| [P1-Meter-ESP8266](https://github.com/jantenhove/P1-Meter-ESP8266) | jantenhove | Vroege ESP8266 P1 implementatie |
-| [P1-Meter-ESP8266-MQTT](https://github.com/neographikal/P1-Meter-ESP8266-MQTT) | neographikal | MQTT integratie |
-| [Slimme meter uitlezen](http://gejanssen.com/howto/Slimme-meter-uitlezen/) | gejanssen.com | Uitgebreide documentatie over het DSMR P1 protocol |
-
----
-
-*Licentie: GPL-3.0*
+License: [GPL-3.0](LICENSE)
