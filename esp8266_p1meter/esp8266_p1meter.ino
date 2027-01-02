@@ -102,6 +102,8 @@ void scheduleRestart(unsigned long delayMs);
 #define EEPROM_ADDR_DSMR_PORT       172    // 172 (1 byte, 0xA5 = DSMR netwerkpoort aan; v2.7 gebruikte dit adres anders)
 #define EEPROM_ADDR_PASS_FLAG       173    // 173 (1 byte, 0xA6 = wachtwoord hieronder is geldig)
 #define EEPROM_ADDR_WEB_PASS        174    // 174-206 (33 bytes, webwachtwoord, ook voor Arduino OTA)
+#define EEPROM_ADDR_DEVICE_NAME     207    // 207-238 (32 bytes, apparaatnaam / hostname)
+#define EEPROM_ADDR_IDENTITY        239    // 239 (1 byte, 0xA7 = unieke identiteit, 0xA8 = oude vaste identiteit)
 
 // * Initiate led blinker library
 Ticker ticker;
@@ -231,6 +233,50 @@ bool authOK(AsyncWebServerRequest *request) {
 
 bool authSilent(AsyncWebServerRequest *request) {
     return !authEnabled() || request->authenticate(webUser(), webPassword());
+}
+
+// **********************************
+// * Apparaat identiteit            *
+// **********************************
+// Elk apparaat heeft een eigen naam, zodat meerdere P1 meters in één netwerk en in Home
+// Assistant elkaar niet storen (MQTT client id, mDNS, HA device/unique_id's).
+// - Nieuwe installatie: "p1meter-<chip id>" en unieke HA id's.
+// - Bestaande installatie (van vóór 2.13.0): houdt "p1meter" en de oude HA id's, zodat de
+//   sensors en hun geschiedenis in Home Assistant blijven. De naam is wel te wijzigen.
+char deviceName[32]  = HOSTNAME;     // hostname, mDNS, OTA en MQTT client id
+char deviceIdHA[24]  = "p1meter1337"; // HA device identifier (oude waarde voor bestaande installaties)
+char uniquePrefix[24]= "p1_";        // voorvoegsel voor HA unique_id's
+bool legacyIdentity  = true;
+
+bool validDeviceName(const String &n) {
+    if (n.length() < 3 || n.length() > 31) return false;
+    for (size_t i = 0; i < n.length(); i++) {
+        char c = n[i];
+        if (!(isdigit(c) || (c >= 'a' && c <= 'z') || c == '-')) return false;
+    }
+    return n[0] != '-' && n[n.length() - 1] != '-';
+}
+
+// Na EEPROM.begin(): identiteit bepalen (en bij de eerste keer vastleggen)
+void identitySetup(bool hadSettings) {
+    char chip[8];
+    snprintf(chip, sizeof(chip), "%06x", (unsigned)chipId());
+    uint8_t flag = EEPROM.read(EEPROM_ADDR_IDENTITY);
+    if (flag != 0xA7 && flag != 0xA8) {
+        // Eerste start met deze firmware: oude installatie houdt de vaste identiteit
+        flag = hadSettings ? 0xA8 : 0xA7;
+        String name = hadSettings ? String(HOSTNAME) : String(F("p1meter-")) + chip;
+        write_eeprom(EEPROM_ADDR_DEVICE_NAME, 32, name);
+        EEPROM.write(EEPROM_ADDR_IDENTITY, flag);
+        EEPROM.commit();
+    }
+    legacyIdentity = (flag == 0xA8);
+    String stored = read_eeprom(EEPROM_ADDR_DEVICE_NAME, 31);
+    if (validDeviceName(stored)) strlcpy(deviceName, stored.c_str(), sizeof(deviceName));
+    if (!legacyIdentity) {
+        snprintf(deviceIdHA, sizeof(deviceIdHA), "p1meter_%s", chip);
+        snprintf(uniquePrefix, sizeof(uniquePrefix), "p1_%s_", chip);
+    }
 }
 
 // CSRF: acties die iets wijzigen moeten de header "X-P1-Request" meesturen. Een andere
@@ -460,7 +506,8 @@ void handleApiInfo(AsyncWebServerRequest *request) {
     AsyncResponseStream *resp = request->beginResponseStream("application/json");
     resp->print('{');
     resp->print(F("\"version\":\"" APPVERSION "\""));
-    resp->print(F(",\"hostname\":\"" HOSTNAME "\""));
+    resp->print(F(",\"hostname\":")); printJsonString(*resp, deviceName);
+    resp->print(F(",\"ha_device_id\":")); printJsonString(*resp, deviceIdHA);
     resp->printf_P(PSTR(",\"uptime\":%lu"), (unsigned long)(uptimeMs() / 1000ULL));
     resp->print(F(",\"platform\":\"" P1_PLATFORM "\",\"chip\":\"" P1_CHIP_NAME "\""));
     resp->print(F(",\"reset_reason\":")); printJsonString(*resp, resetReasonText().c_str());
@@ -526,6 +573,7 @@ void handleApiSettingsGet(AsyncWebServerRequest *request) {
     resp->print(F(",\"mqtt_user\":"));  printJsonString(*resp, MQTT_USER);
     resp->printf_P(PSTR(",\"mqtt_pass_set\":%s"), MQTT_PASS[0] ? "true" : "false");
     resp->printf_P(PSTR(",\"web_pass_set\":%s,\"web_user\":\"%s\""), authEnabled() ? "true" : "false", webUser());
+    resp->print(F(",\"device_name\":")); printJsonString(*resp, deviceName);
     resp->print(F(",\"mqtt_topic\":")); printJsonString(*resp, MQTT_ROOT_TOPIC);
     resp->print('}');
     request->send(resp);
@@ -541,6 +589,19 @@ void handleApiSettingsPost(AsyncWebServerRequest *request) {
         if (s < 1 || s > 3600) { request->send(400, "application/json", "{\"ok\":false,\"error\":\"interval moet 1-3600 zijn\"}"); return; }
         updateInterval = (unsigned long)s * 1000UL;
         EEPROM.put(EEPROM_ADDR_UPDATE_INTERVAL, updateInterval);
+    }
+    if (hasAnyParam(request, "device_name")) {
+        String dn = paramValue(request, "device_name");
+        dn.toLowerCase();
+        if (!validDeviceName(dn)) {
+            request->send(400, "application/json", "{\"ok\":false,\"error\":\"naam: 3-31 tekens, alleen a-z, 0-9 en -\"}");
+            return;
+        }
+        if (strcmp(dn.c_str(), deviceName) != 0) {
+            strlcpy(deviceName, dn.c_str(), sizeof(deviceName));
+            write_eeprom(EEPROM_ADDR_DEVICE_NAME, 32, deviceName);
+            needRestart = true;
+        }
     }
     if (hasAnyParam(request, "web_pass")) {
         String pw = paramValue(request, "web_pass");
@@ -815,12 +876,12 @@ void sendHomeAssistantConfig(const __FlashStringHelper *sensorname, const __Flas
     if (setHomeAssistant == "on") {
         JsonDocument jsonDoc;   // lokaal: geheugen wordt direct weer vrijgegeven
         jsonDoc[F("platform")]    = F("mqtt");
-        jsonDoc[F("unique_id")]   = String(F("p1_")) + sensorid;
+        jsonDoc[F("unique_id")]   = String(uniquePrefix) + sensorid;
         jsonDoc[F("name")]        = sensorname;
         jsonDoc[F("state_topic")] = String(MQTT_ROOT_TOPIC) + "/" + sensorid + F("/state");
         JsonObject dev = jsonDoc[F("device")].to<JsonObject>();
-        dev[F("identifiers")][0]    = F("p1meter1337");
-        dev[F("name")]              = F("P1 Meter");
+        dev[F("identifiers")][0]    = deviceIdHA;
+        dev[F("name")]              = haDeviceName();
         dev[F("model")]             = F("P1 Meter with HA and API integration");
         dev[F("manufacturer")]      = F("tedzor");
         dev[F("sw_version")]        = F(APPVERSION);
@@ -851,14 +912,20 @@ void sendHomeAssistantConfig(const __FlashStringHelper *sensorname, const __Flas
     yield();
 }
 
+// Naam van het apparaat in Home Assistant
+String haDeviceName() {
+    if (legacyIdentity) return F("P1 Meter");
+    return String(F("P1 Meter ")) + (deviceIdHA + 8);   // "P1 Meter 9f4ac7"
+}
+
 // HA "update" entiteit: installed = APPVERSION, latest = wat HA op {root}/firmware/latest zet
 void sendFirmwareUpdateConfig(bool on) {
     char t[96];
-    snprintf(t, sizeof(t), "%s/update/p1meter/firmware/config", HA_DISCOVERY_PREFIX);
+    snprintf(t, sizeof(t), "%s/update/%s/firmware/config", HA_DISCOVERY_PREFIX, legacyIdentity ? "p1meter" : deviceIdHA);
     if (!on) { mqtt_client.publish(t, "", true); return; }
     JsonDocument doc;
     doc[F("name")]                 = F("Firmware");
-    doc[F("unique_id")]            = F("p1_firmware");
+    doc[F("unique_id")]            = String(uniquePrefix) + F("firmware");
     doc[F("device_class")]         = F("firmware");
     doc[F("entity_category")]      = F("diagnostic");
     doc[F("state_topic")]          = String(MQTT_ROOT_TOPIC) + F("/firmware/state");
@@ -866,8 +933,8 @@ void sendFirmwareUpdateConfig(bool on) {
     doc[F("title")]                = F("P1 meter firmware");
     doc[F("release_url")]          = F("https://github.com/" GITHUB_USER "/" GITHUB_REPO "/releases/latest");
     JsonObject dev = doc[F("device")].to<JsonObject>();
-    dev[F("identifiers")][0] = F("p1meter1337");
-    dev[F("name")]           = F("P1 Meter");
+    dev[F("identifiers")][0] = deviceIdHA;
+    dev[F("name")]           = haDeviceName();
     dev[F("sw_version")]     = F(APPVERSION);
     String js;
     serializeJson(doc, js);
@@ -1005,7 +1072,7 @@ void publishDiagnostics() {
 
 bool mqtt_reconnect() {
     DEBUG_PRINTLN("Attempting MQTT reconnect...");
-    if (mqtt_client.connect(HOSTNAME, MQTT_USER, MQTT_PASS, statusTopic, 1, true, "offline")) {
+    if (mqtt_client.connect(deviceName, MQTT_USER, MQTT_PASS, statusTopic, 1, true, "offline")) {
         DEBUG_PRINTLN(F("MQTT connected!"));
         stats.mqttReconnects++;
         mqtt_client.publish(statusTopic, safeMode ? "offline" : "online", true);
@@ -1475,7 +1542,7 @@ void save_wifi_config_callback() {
 // **********************************
 void setup_ota() {
     ArduinoOTA.setPort(8266);
-    ArduinoOTA.setHostname(HOSTNAME);
+    ArduinoOTA.setHostname(deviceName);
     // Met een ingesteld webwachtwoord geldt dat ook voor Arduino OTA (pas na herstart actief)
     ArduinoOTA.setPassword(authEnabled() ? webPassword() : OTA_PASSWORD);
     ArduinoOTA.onStart([]()    { DEBUG_PRINTLN(F("Arduino OTA: Start")); });
@@ -1495,7 +1562,7 @@ void setup_ota() {
 // **********************************
 void setup_mdns() {
     DEBUG_PRINTLN(F("Starting MDNS responder service"));
-    bool mdns_result = MDNS.begin(HOSTNAME);
+    bool mdns_result = MDNS.begin(deviceName);
     if (mdns_result) MDNS.addService("http", "tcp", 80);
 }
 
@@ -1554,7 +1621,7 @@ void setup_webserver() {
 // **********************************
 void setup() {
     crashguardBoot();   // als eerste: crash herkennen en eventueel veilige modus kiezen
-    EEPROM.begin(256);   // hoogste gebruikte adres is 206; buffer staat permanent in RAM
+    EEPROM.begin(256);   // hoogste gebruikte adres is 239; buffer staat permanent in RAM
     dsmrPortEnabled = (EEPROM.read(EEPROM_ADDR_DSMR_PORT) == 0xA5);
     if (EEPROM.read(EEPROM_ADDR_PASS_FLAG) == 0xA6) read_eeprom(EEPROM_ADDR_WEB_PASS, 32).toCharArray(webPass, sizeof(webPass));
     P1Serial.setRxBufferSize(2048);   // ruim 2 s aan P1 data: overleeft een blokkerende MQTT connect
@@ -1580,6 +1647,10 @@ void setup() {
     ticker.attach(0.6, tick);
 
     String settings_available = read_eeprom(EEPROM_ADDR_SETTINGS_FLAG, 1);
+    identitySetup(settings_available == "1");
+    // Nieuw apparaat: standaard root topic met de eigen naam (bestaande houden hun topic)
+    if (!legacyIdentity && settings_available != "1")
+        snprintf(MQTT_ROOT_TOPIC, sizeof(MQTT_ROOT_TOPIC), "homeassistant/sensor/%s", deviceName);
     if (settings_available == "1") {
         read_eeprom(EEPROM_ADDR_MQTT_HOST,  64).toCharArray(MQTT_HOST,       64);
         read_eeprom(EEPROM_ADDR_MQTT_PORT,   6).toCharArray(MQTT_PORT,        6);
@@ -1609,6 +1680,7 @@ void setup() {
     WiFiManagerParameter CUSTOM_HA_DISCOVERY("had", "Home Assistant discovery?", HA_DISCOVERY ? "true" : "false", 5);
 
     WiFiManager wifiManager;
+    wifiManager.setHostname(deviceName);   // naam in de router / DHCP
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);
     WiFi.setAutoReconnect(true);

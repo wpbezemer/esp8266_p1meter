@@ -711,6 +711,16 @@ Upload een lokaal gecompileerd of gedownload `.bin` bestand. Exporteer dit vanui
 
 ---
 
+## Meerdere P1 meters in één netwerk
+
+Elke P1 meter heeft een eigen **apparaatnaam**. Die wordt gebruikt voor het adres (`http://<naam>.local/`), de MQTT verbinding, Arduino OTA en de naam in je router.
+
+- **Nieuwe installatie:** automatisch uniek, bijvoorbeeld `p1meter-9f4ac7` (met de chip ID). Ook het MQTT root topic (`homeassistant/sensor/p1meter-9f4ac7`) en het apparaat in Home Assistant (*P1 Meter 9f4ac7*) zijn dan uniek.
+- **Bestaande installatie (van vóór 2.13.0):** houdt de naam `p1meter`, het root topic en het apparaat *P1 Meter* in Home Assistant, zodat je sensors en hun geschiedenis blijven.
+- **Wijzigen:** `/settings` → *Apparaat*. De P1 meter herstart daarna.
+
+> Het MQTT topic voor de firmware update melding volgt het root topic: `{root}/firmware/latest`. Heeft een apparaat een ander root topic, pas dan het topic in de Home Assistant automation aan (of maak er een per apparaat).
+
 ## DSMR netwerkpoort (Home Assistant zonder MQTT)
 
 De P1 meter kan de ruwe telegrammen ook doorgeven via een netwerkpoort, zoals een "ser2net" P1 lezer. Dan werkt de standaard **DSMR Slimme Meter** integratie van Home Assistant, ook zonder MQTT broker. Andere tools die een P1 netwerkpoort lezen (zoals DSMR-reader) werken op dezelfde manier.
@@ -830,7 +840,7 @@ De meeste instellingen staan in `variables.h` en worden eenmalig bij het flashen
 | `WIFI_AP_PASSWORD` | leeg | Wachtwoord voor het setup access point (min. 8 tekens). Leeg = open netwerk `ESP...` |
 | `WEB_USER` / `WEB_PASS` | leeg | Standaard gebruikersnaam/wachtwoord als er op `/settings` niets is ingesteld. Liever: wachtwoord instellen op `/settings` |
 | `MQTT_RECONNECT_INTERVAL` | `5000` (5 sec) | Wachttijd tussen MQTT reconnect-pogingen |
-| `HOSTNAME` | `p1meter` | mDNS hostname en OTA naam |
+| `HOSTNAME` | `p1meter` | Naam voor installaties van vóór 2.13.0; nieuwe apparaten krijgen `p1meter-<chip id>`. Wijzigen kan op `/settings` |
 | `MQTT_ROOT_TOPIC` | `homeassistant/sensor/p1meter` | MQTT root topic |
 | `OTA_PASSWORD` | `admin` | Arduino OTA wachtwoord zolang er op `/settings` geen wachtwoord is ingesteld |
 | `GITHUB_USER` | `wpbezemer` | GitHub gebruikersnaam (versie-melding op `/update`) |

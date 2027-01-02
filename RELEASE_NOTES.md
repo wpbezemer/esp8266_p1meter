@@ -6,6 +6,14 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 - **minor** (2.8 → 2.9): nieuwe functie
 - **major** (2 → 3): niet compatibel met de vorige versie (bijv. andere instellingen of MQTT topics)
 
+## 2.13.0
+
+- **Unieke naam per apparaat**, zodat meerdere P1 meters in één netwerk elkaar niet storen (MQTT client id, `.local` adres, Arduino OTA, Home Assistant apparaat en unique_id's)
+  - Nieuwe installaties: automatisch `p1meter-<chip id>`, met een eigen root topic en HA apparaat *P1 Meter <chip id>*
+  - Bestaande installaties houden `p1meter` en hun HA apparaat, zodat sensors en geschiedenis blijven
+- Apparaatnaam wijzigen op `/settings` → *Apparaat*; `/info` toont de naam en de HA apparaat-ID
+- De naam wordt ook als hostname aan de router doorgegeven
+
 ## 2.12.0
 
 **Beveiliging** — let op: wijzigt de API
