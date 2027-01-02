@@ -7,6 +7,14 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 - **major** (2 → 3): niet compatibel met de vorige versie (bijv. andere instellingen of MQTT topics)
 
 
+
+## 2.16.0
+
+- **JSON topic** (optional, `/settings`): all values in one MQTT message on `<root>/json`, in real units (kWh, W, V, A, m³). For Node-RED, InfluxDB and Telegraf. The separate topics keep working.
+- **HomeWizard-compatible API** (optional, `/settings`): `GET /api` and `GET /api/v1/data` in the HomeWizard P1 (v1) format, plus mDNS announcement. Works with evcc, EV chargers, inverters and the HomeWizard Energy integration in Home Assistant. Read-only, no login, off by default.
+- `/info` shows whether the JSON topic and the API are on.
+- New host test `test_output` (58 checks): 3-phase, single-phase, Belgian meter, return delivery, escaping.
+- Nederlands: optioneel een JSON topic (`{root}/json`) en een HomeWizard-compatibele lokale API (`/api/v1/data`), beide aan te zetten op `/settings`.
 ## 2.15.0
 
 - **English web interface**: the language follows your browser (Dutch or English), with an **NL / EN** button to switch. Numbers and dates follow the language too.

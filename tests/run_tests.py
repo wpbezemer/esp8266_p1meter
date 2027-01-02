@@ -62,6 +62,16 @@ def gen_identity():
         function(INO, 'void identitySetup('),
     ])
 
+def gen_output():
+    parts = [
+        between(SETTINGS, 'struct SensorConfig', 'enum MetricType'),
+        between(VARIABLES, 'long CONSUMPTION_LOW_TARIF;', '// table for Home Assistant'),
+        'bool capacitySeen = false;',
+    ]
+    parts.append(function(INO, 'void printJsonString('))
+    parts.append(between(INO, '// Waarde in duizendsten', '// Print naar een vaste buffer'))
+    return '\n'.join(parts)
+
 def gen_improv():
     return IMPROV.replace('#pragma once', '')
 
@@ -70,6 +80,7 @@ TESTS = {
     'test_crashguard.cpp': gen_crashguard,
     'test_identity.cpp': gen_identity,
     'test_improv.cpp': gen_improv,
+    'test_output.cpp': gen_output,
 }
 
 def main():

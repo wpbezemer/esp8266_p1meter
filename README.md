@@ -24,6 +24,8 @@ Open-source firmware that reads a **DSMR P1 smart meter** (Netherlands, Belgium)
 - [MQTT topics](#mqtt-topics)
 - [Home Assistant](#home-assistant)
 - [DSMR network port](#dsmr-network-port)
+- [JSON topic](#json-topic)
+- [HomeWizard-compatible API](#homewizard-compatible-api)
 - [Belgian meters](#belgian-meters)
 - [Security](#security)
 - [Crash monitoring and safe mode](#crash-monitoring-and-safe-mode)
@@ -45,6 +47,8 @@ Open-source firmware that reads a **DSMR P1 smart meter** (Netherlands, Belgium)
 | **Reads DSMR 5** | Hardware UART, stable at 115200 baud, CRC-checked. Long lines (power failure log, text messages) keep the CRC valid |
 | **MQTT** | One topic per value, with delta detection (only changed values) and a full refresh every 5 minutes. Interval 1–3600 s |
 | **Home Assistant** | MQTT auto discovery, online/offline status (last will), diagnostic sensors and a firmware update entity |
+| **JSON topic** | Optional: all values in one MQTT message in real units (`<root>/json`) |
+| **HomeWizard-compatible API** | Optional: local `/api/v1/data` in the HomeWizard P1 (v1) format, for evcc, EV chargers, inverters and the HomeWizard integration |
 | **DSMR network port** | Raw telegrams on TCP port 8088 for the Home Assistant *DSMR Smart Meter* integration, Domoticz, DSMR-reader and others, without MQTT |
 | **Belgian meters** | Capacity tariff (quarter-hour average and monthly peak), Fluvius gas and IDs |
 | **Web interface** | Live dashboard, device info, settings, file manager and firmware update. Dutch and English |
@@ -63,14 +67,16 @@ Anything that speaks MQTT, reads a P1 network port or calls an HTTP API. What is
 
 | Platform | How to connect |
 |---|---|
-| **Home Assistant** ✅ | **MQTT** with auto discovery: all sensors appear by themselves under the device *P1 Meter*. Or without MQTT: the built-in **DSMR Smart Meter** integration via the [DSMR network port](#dsmr-network-port) (`socket://<ip>:8088`) |
+| **Home Assistant** ✅ | **MQTT** with auto discovery: all sensors appear by themselves under the device *P1 Meter*. Or without MQTT: the built-in **DSMR Smart Meter** integration via the [DSMR network port](#dsmr-network-port) (`socket://<ip>:8088`), or the **HomeWizard Energy** integration via the [compatible API](#homewizard-compatible-api) |
 | **Domoticz** | **MQTT**: enable *MQTT Auto Discovery Client Gateway* (Domoticz understands Home Assistant discovery). Or the hardware type **P1 Smart Meter with LAN interface**: IP of the P1 meter, port 8088 (enable the DSMR port first) |
 | **openHAB** | **MQTT binding**: it picks up Home Assistant discovery, or add channels for `<root>/<sensor>/state` yourself |
-| **Node-RED** | **MQTT in** node on `<root>/+/state`, or an **HTTP request** node on `http://<ip>/api/live` (JSON) or `/telegram` |
+| **Node-RED** | **MQTT in** node on `<root>/json` ([JSON topic](#json-topic)), or an **HTTP request** node on `http://<ip>/api/v1/data` or `/telegram` |
 | **ioBroker** | **MQTT** adapter (client), subscribe to `<root>/#` |
 | **Homey** | **MQTT Client** app, subscribe to `<root>/+/state` |
 | **DSMR-reader** | Remote datalogger / network source on port 8088 |
-| **InfluxDB / Grafana** | Via Node-RED or Telegraf (`mqtt_consumer` input on `<root>/+/state`) |
+| **InfluxDB / Grafana** | Telegraf `mqtt_consumer` on `<root>/json` with `data_format = "json"` (example below), or via Node-RED |
+| **evcc** | Meter template **HomeWizard P1** with the IP of the P1 meter (enable the [compatible API](#homewizard-compatible-api)) |
+| **Inverters, EV chargers, other tools** | Anything that reads a HomeWizard P1 meter locally (API v1) |
 | **Scripts** | `curl http://<ip>/api/live` (compact JSON) or `curl http://<ip>/telegram` (full JSON with units) |
 
 `<root>` is the MQTT root topic, `homeassistant/sensor/p1meter` by default (new devices: `homeassistant/sensor/p1meter-<chip id>`).
@@ -215,6 +221,7 @@ Diagnostics and status:
 | `<root>/safe_mode/state` | `ON` / `OFF` |
 | `<root>/crash/state` | JSON with crash details |
 | `<root>/event` | Once per start, not retained: `{"event":"boot"|"crash"|"safe_mode", ...}` |
+| `<root>/json` | All values in one message (when the JSON topic is enabled) |
 | `<root>/firmware/state`, `<root>/firmware/latest` | Installed version; latest version (set by Home Assistant, see below) |
 
 ---
@@ -327,6 +334,49 @@ MQTT and the DSMR port can run at the same time. Max. 2 simultaneous connections
 
 ---
 
+## JSON topic
+
+Enable **JSON topic** on `/settings`. After every update with changes, the P1 meter then also publishes one message on `<root>/json` (not retained) with all values in real units:
+
+```json
+{"ts":"270102142617W","tariff":2,"power_w":2704,"power_import_w":2704,"power_export_w":0,
+ "energy_import_kwh":21086.766,"energy_import_t1_kwh":11916.392,"energy_import_t2_kwh":9170.374,
+ "energy_export_kwh":15773.017,"energy_export_t1_kwh":4765.378,"energy_export_t2_kwh":11007.639,
+ "l1_power_import_w":94,"l1_power_export_w":0,"l1_current_a":1.000,"l1_voltage_v":224.000,
+ "l2_...":"...","l3_...":"...","gas_m3":3699.537,
+ "short_outages":18,"long_outages":11,"voltage_sags_l1":0,"voltage_swells_l1":5}
+```
+
+`power_w` is net power (negative when returning). L2/L3 are left out on single-phase meters, gas when there is no gas meter, and Belgian meters add `average_demand_quarter_w` and `max_demand_month_w`. The separate topics keep working.
+
+Telegraf example (InfluxDB):
+
+```toml
+[[inputs.mqtt_consumer]]
+  servers = ["tcp://192.168.1.10:1883"]
+  topics = ["homeassistant/sensor/p1meter/json"]
+  data_format = "json"
+  json_string_fields = ["ts"]
+  name_override = "p1meter"
+```
+
+## HomeWizard-compatible API
+
+Many tools can already read a HomeWizard P1 meter over the local network (API v1). Enable **HomeWizard-compatible API** on `/settings` and the P1 meter answers in the same format:
+
+| Endpoint | Content |
+|---|---|
+| `GET /api` | Device info: `{"product_type":"HWE-P1","product_name":"P1 meter (tedzor)","serial":"<mac>","firmware_version":"…","api_version":"v1"}` |
+| `GET /api/v1/data` | Current values: `active_power_w`, `total_power_import_kwh`, per phase power, voltage and current, gas, outages, WiFi, and for Belgian meters `active_power_average_w` / `montly_power_peak_w` |
+
+- **evcc:** meter template *HomeWizard P1*, host = IP of the P1 meter.
+- **Home Assistant:** the *HomeWizard Energy* integration finds the P1 meter via mDNS (after a restart) or add it with its IP address.
+- The API is read-only and needs no login, like the real device. It is off by default.
+
+> This is an independent, compatible implementation of the publicly documented HomeWizard local API (v1) for interoperability. It is not affiliated with or endorsed by HomeWizard. API v2 (with token) is not supported.
+
+---
+
 ## Belgian meters
 
 Belgian (Fluvius) meters are supported, including the **capacity tariff**: `average_demand_quarter` (current quarter-hour average) and `max_demand_month` (highest quarter this month), as MQTT/Home Assistant sensors and on the dashboard. Gas (`0-1:24.2.3`), version (`0-0:96.1.4`) and gas meter ID (`0-1:96.1.1`) are read too. The capacity fields only appear when the meter sends them.
@@ -379,6 +429,7 @@ Base URL `http://<ip>/`. Actions (POST) need the header `X-P1-Request: 1`, and l
 | `GET` | `/api/live` | Current values, compact JSON |
 | `GET` | `/api/info` | Device info and statistics |
 | `GET` / `POST` | `/api/settings` | Read / change settings (only the fields sent) |
+| `GET` | `/api`, `/api/v1/data` | HomeWizard-compatible API (when enabled, no login) |
 | `GET` | `/api/raw` | Raw telegram for debugging (`202` while capturing, then `200`; `?free=1` frees the memory) |
 | `GET` | `/interval` | Current MQTT interval |
 | `POST` | `/interval/set?seconds=<1-3600>` | Set the interval (no restart) |

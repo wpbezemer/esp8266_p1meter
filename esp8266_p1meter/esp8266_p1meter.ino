@@ -104,6 +104,8 @@ void scheduleRestart(unsigned long delayMs);
 #define EEPROM_ADDR_WEB_PASS        174    // 174-206 (33 bytes, webwachtwoord, ook voor Arduino OTA)
 #define EEPROM_ADDR_DEVICE_NAME     207    // 207-238 (32 bytes, apparaatnaam / hostname)
 #define EEPROM_ADDR_IDENTITY        239    // 239 (1 byte, 0xA7 = unieke identiteit, 0xA8 = oude vaste identiteit)
+#define EEPROM_ADDR_JSON_TOPIC      240    // 240 (1 byte, 0xA9 = JSON topic aan)
+#define EEPROM_ADDR_HW_API          241    // 241 (1 byte, 0xAA = HomeWizard-compatibele API aan)
 
 // * Initiate led blinker library
 Ticker ticker;
@@ -146,6 +148,8 @@ bool capacityAnnounced = false;
 // * DSMR netwerkpoort (ruwe telegrammen), zie DSMR_TCP_PORT in variables.h
 #define DSMR_MAX_CLIENTS 2
 bool dsmrPortEnabled = false;
+bool jsonTopicEnabled = false;   // {root}/json met alle waarden in echte eenheden
+bool hwApiEnabled     = false;   // /api en /api/v1/data in het HomeWizard P1 formaat (v1)
 bool dsmrServerRunning = false;
 WiFiServer dsmrServer(DSMR_TCP_PORT);
 WiFiClient dsmrClients[DSMR_MAX_CLIENTS];
@@ -323,6 +327,158 @@ void printJsonString(Print &out, const char *s) {
         else out.print(c);
     }
     out.print('"');
+}
+
+// **********************************
+// * Extra uitvoer: JSON topic en   *
+// * HomeWizard-compatibele API     *
+// **********************************
+
+// Waarde in duizendsten (Wh, mV, mA, dm3) als decimaal getal: 11916392 -> 11916.392
+void printMilli(Print &out, long v) {
+    char b[24];
+    unsigned long a = v < 0 ? 0UL - (unsigned long)v : (unsigned long)v;
+    snprintf_P(b, sizeof(b), PSTR("%s%lu.%03lu"), v < 0 ? "-" : "", a / 1000UL, a % 1000UL);
+    out.print(b);
+}
+void jsonKey(Print &out, const __FlashStringHelper *key) { out.print(F(",\"")); out.print(key); out.print(F("\":")); }
+void jsonMilli(Print &out, const __FlashStringHelper *key, long v) { jsonKey(out, key); printMilli(out, v); }
+void jsonLong(Print &out, const __FlashStringHelper *key, long v) { jsonKey(out, key); out.print(v); }
+
+// Drie fasen? Bij een 1-fase meter blijven L2/L3 leeg (0) en laten we ze weg.
+bool hasPhase23() { return L2_VOLTAGE != 0 || L3_VOLTAGE != 0 || L2_INSTANT_POWER_CURRENT != 0 || L3_INSTANT_POWER_CURRENT != 0; }
+bool hasGas() { return GAS_METER_M3 != 0 || GASEQUIPMENTID[0] != '\0'; }
+
+// {root}/json: alle waarden in één bericht, in echte eenheden (kWh, W, V, A, m3)
+void printJsonTopic(Print &out) {
+    out.print(F("{\"ts\":")); printJsonString(out, DSRMTIMESTAMP);
+    jsonLong(out, F("tariff"), ACTUAL_TARIF_GROUP);
+    jsonLong(out, F("power_w"), ACTUAL_CONSUMPTION - ACTUAL_RETURNDELIVERY);
+    jsonLong(out, F("power_import_w"), ACTUAL_CONSUMPTION);
+    jsonLong(out, F("power_export_w"), ACTUAL_RETURNDELIVERY);
+    jsonMilli(out, F("energy_import_kwh"), CONSUMPTION_LOW_TARIF + CONSUMPTION_HIGH_TARIF);
+    jsonMilli(out, F("energy_import_t1_kwh"), CONSUMPTION_LOW_TARIF);
+    jsonMilli(out, F("energy_import_t2_kwh"), CONSUMPTION_HIGH_TARIF);
+    jsonMilli(out, F("energy_export_kwh"), RETURNDELIVERY_LOW_TARIF + RETURNDELIVERY_HIGH_TARIF);
+    jsonMilli(out, F("energy_export_t1_kwh"), RETURNDELIVERY_LOW_TARIF);
+    jsonMilli(out, F("energy_export_t2_kwh"), RETURNDELIVERY_HIGH_TARIF);
+    jsonLong(out, F("l1_power_import_w"), L1_INSTANT_POWER_USAGE);
+    jsonLong(out, F("l1_power_export_w"), L1_INSTANT_POWER_RETURN);
+    jsonMilli(out, F("l1_current_a"), L1_INSTANT_POWER_CURRENT);
+    jsonMilli(out, F("l1_voltage_v"), L1_VOLTAGE);
+    if (hasPhase23()) {
+        jsonLong(out, F("l2_power_import_w"), L2_INSTANT_POWER_USAGE);
+        jsonLong(out, F("l2_power_export_w"), L2_INSTANT_POWER_RETURN);
+        jsonMilli(out, F("l2_current_a"), L2_INSTANT_POWER_CURRENT);
+        jsonMilli(out, F("l2_voltage_v"), L2_VOLTAGE);
+        jsonLong(out, F("l3_power_import_w"), L3_INSTANT_POWER_USAGE);
+        jsonLong(out, F("l3_power_export_w"), L3_INSTANT_POWER_RETURN);
+        jsonMilli(out, F("l3_current_a"), L3_INSTANT_POWER_CURRENT);
+        jsonMilli(out, F("l3_voltage_v"), L3_VOLTAGE);
+    }
+    if (hasGas()) jsonMilli(out, F("gas_m3"), GAS_METER_M3);
+    if (capacitySeen) {
+        jsonLong(out, F("average_demand_quarter_w"), AVG_DEMAND_QUARTER);
+        jsonLong(out, F("max_demand_month_w"), MAX_DEMAND_MONTH);
+    }
+    jsonLong(out, F("short_outages"), SHORT_POWER_OUTAGES);
+    jsonLong(out, F("long_outages"), LONG_POWER_OUTAGES);
+    jsonLong(out, F("voltage_sags_l1"), SHORT_POWER_DROPS);
+    jsonLong(out, F("voltage_swells_l1"), SHORT_POWER_PEAKS);
+    out.print('}');
+}
+
+// /api/v1/data: zelfde veldnamen als de HomeWizard P1 API (v1), zodat tools die dat
+// formaat lezen (evcc, laadpalen, omvormers, de HomeWizard integratie) direct werken.
+void printHwData(Print &out, const char *ssid, int rssi) {
+    int strength = rssi >= -50 ? 100 : rssi <= -100 ? 0 : 2 * (rssi + 100);
+    out.print(F("{\"wifi_ssid\":")); printJsonString(out, ssid);
+    jsonLong(out, F("wifi_strength"), strength);
+    jsonLong(out, F("smr_version"), atol(DSRMVERSION));
+    jsonKey(out, F("unique_id")); printJsonString(out, EQUIPMENTID);
+    jsonLong(out, F("active_tariff"), ACTUAL_TARIF_GROUP);
+    jsonMilli(out, F("total_power_import_kwh"), CONSUMPTION_LOW_TARIF + CONSUMPTION_HIGH_TARIF);
+    jsonMilli(out, F("total_power_import_t1_kwh"), CONSUMPTION_LOW_TARIF);
+    jsonMilli(out, F("total_power_import_t2_kwh"), CONSUMPTION_HIGH_TARIF);
+    jsonMilli(out, F("total_power_export_kwh"), RETURNDELIVERY_LOW_TARIF + RETURNDELIVERY_HIGH_TARIF);
+    jsonMilli(out, F("total_power_export_t1_kwh"), RETURNDELIVERY_LOW_TARIF);
+    jsonMilli(out, F("total_power_export_t2_kwh"), RETURNDELIVERY_HIGH_TARIF);
+    jsonLong(out, F("active_power_w"), ACTUAL_CONSUMPTION - ACTUAL_RETURNDELIVERY);
+    jsonLong(out, F("active_power_l1_w"), L1_INSTANT_POWER_USAGE - L1_INSTANT_POWER_RETURN);
+    if (hasPhase23()) {
+        jsonLong(out, F("active_power_l2_w"), L2_INSTANT_POWER_USAGE - L2_INSTANT_POWER_RETURN);
+        jsonLong(out, F("active_power_l3_w"), L3_INSTANT_POWER_USAGE - L3_INSTANT_POWER_RETURN);
+    }
+    jsonMilli(out, F("active_voltage_l1_v"), L1_VOLTAGE);
+    if (hasPhase23()) {
+        jsonMilli(out, F("active_voltage_l2_v"), L2_VOLTAGE);
+        jsonMilli(out, F("active_voltage_l3_v"), L3_VOLTAGE);
+    }
+    jsonMilli(out, F("active_current_l1_a"), L1_INSTANT_POWER_CURRENT);
+    if (hasPhase23()) {
+        jsonMilli(out, F("active_current_l2_a"), L2_INSTANT_POWER_CURRENT);
+        jsonMilli(out, F("active_current_l3_a"), L3_INSTANT_POWER_CURRENT);
+    }
+    jsonLong(out, F("voltage_sag_l1_count"), SHORT_POWER_DROPS);
+    jsonLong(out, F("voltage_swell_l1_count"), SHORT_POWER_PEAKS);
+    jsonLong(out, F("any_power_fail_count"), SHORT_POWER_OUTAGES);
+    jsonLong(out, F("long_power_fail_count"), LONG_POWER_OUTAGES);
+    if (capacitySeen) {
+        jsonLong(out, F("active_power_average_w"), AVG_DEMAND_QUARTER);
+        jsonLong(out, F("montly_power_peak_w"), MAX_DEMAND_MONTH);   // sic: zo heet het veld in de v1 API
+    }
+    if (hasGas()) {
+        jsonMilli(out, F("total_gas_m3"), GAS_METER_M3);
+        jsonKey(out, F("gas_unique_id")); printJsonString(out, GASEQUIPMENTID);
+    }
+    out.print('}');
+}
+
+// Print naar een vaste buffer (voor het MQTT JSON bericht)
+class BufPrint : public Print {
+public:
+    BufPrint(char *b, size_t n) : buf(b), cap(n) { buf[0] = '\0'; }
+    size_t write(uint8_t c) override {
+        if (len + 1 >= cap) { overflow = true; return 0; }
+        buf[len++] = (char)c; buf[len] = '\0'; return 1;
+    }
+    char *buf; size_t cap; size_t len = 0; bool overflow = false;
+};
+
+void publishJsonTopic() {
+    char payload[900];
+    BufPrint bp(payload, sizeof(payload));
+    printJsonTopic(bp);
+    if (bp.overflow) { DEBUG_PRINTLN(F("JSON topic: buffer te klein")); return; }
+    char topicBuf[48];
+    snprintf_P(topicBuf, sizeof(topicBuf), PSTR("%s/json"), MQTT_ROOT_TOPIC);
+    send_mqtt_message(topicBuf, payload);
+}
+
+// Serienummer zoals HomeWizard het geeft: het MAC adres zonder dubbele punten, kleine letters
+String hwSerial() {
+    String m = WiFi.macAddress();
+    m.replace(":", "");
+    m.toLowerCase();
+    return m;
+}
+
+// GET /api — apparaatinformatie (HomeWizard-compatibel)
+void handleHwApi(AsyncWebServerRequest *request) {
+    if (!hwApiEnabled) { request->send(404, "text/plain", "API uit (zet aan op /settings)"); return; }
+    AsyncResponseStream *resp = request->beginResponseStream("application/json");
+    resp->print(F("{\"product_type\":\"HWE-P1\",\"product_name\":\"P1 meter (tedzor)\",\"serial\":\""));
+    resp->print(hwSerial());
+    resp->print(F("\",\"firmware_version\":\"" APPVERSION "\",\"api_version\":\"v1\"}"));
+    request->send(resp);
+}
+
+// GET /api/v1/data — actuele waarden (HomeWizard-compatibel)
+void handleHwData(AsyncWebServerRequest *request) {
+    if (!hwApiEnabled) { request->send(404, "text/plain", "API uit (zet aan op /settings)"); return; }
+    AsyncResponseStream *resp = request->beginResponseStream("application/json");
+    printHwData(*resp, WiFi.SSID().c_str(), WiFi.RSSI());
+    request->send(resp);
 }
 
 void updateIpAddress() {
@@ -557,6 +713,7 @@ void handleApiInfo(AsyncWebServerRequest *request) {
     resp->printf_P(PSTR(",\"dsmr_port\":%s,\"dsmr_port_nr\":%d,\"dsmr_clients\":%d"),
         dsmrServerRunning ? "true" : "false", DSMR_TCP_PORT, dsmrClientCount());
     resp->printf_P(PSTR(",\"capacity\":%s"), capacitySeen ? "true" : "false");
+    resp->printf_P(PSTR(",\"json_topic\":%s,\"hw_api\":%s"), jsonTopicEnabled ? "true" : "false", hwApiEnabled ? "true" : "false");
     resp->print(F(",\"meter_id\":"));     printJsonString(*resp, EQUIPMENTID);
     resp->print(F(",\"gas_id\":"));       printJsonString(*resp, GASEQUIPMENTID);
     resp->print('}');
@@ -571,6 +728,7 @@ void handleApiSettingsGet(AsyncWebServerRequest *request) {
     resp->printf_P(PSTR("\"interval\":%lu"), updateInterval / 1000UL);
     resp->printf_P(PSTR(",\"ha_discovery\":%s"), HA_DISCOVERY ? "true" : "false");
     resp->printf_P(PSTR(",\"dsmr_port\":%s,\"dsmr_port_nr\":%d"), dsmrPortEnabled ? "true" : "false", DSMR_TCP_PORT);
+    resp->printf_P(PSTR(",\"json_topic\":%s,\"hw_api\":%s"), jsonTopicEnabled ? "true" : "false", hwApiEnabled ? "true" : "false");
     resp->print(F(",\"mqtt_host\":"));  printJsonString(*resp, MQTT_HOST);
     resp->print(F(",\"mqtt_port\":"));  printJsonString(*resp, MQTT_PORT);
     resp->print(F(",\"mqtt_user\":"));  printJsonString(*resp, MQTT_USER);
@@ -615,6 +773,15 @@ void handleApiSettingsPost(AsyncWebServerRequest *request) {
         strlcpy(webPass, pw.c_str(), sizeof(webPass));
         write_eeprom(EEPROM_ADDR_WEB_PASS, 33, webPass);
         EEPROM.write(EEPROM_ADDR_PASS_FLAG, webPass[0] ? 0xA6 : 0);
+    }
+    if (hasAnyParam(request, "json_topic")) {
+        jsonTopicEnabled = paramValue(request, "json_topic") == "1";
+        EEPROM.write(EEPROM_ADDR_JSON_TOPIC, jsonTopicEnabled ? 0xA9 : 0);
+    }
+    if (hasAnyParam(request, "hw_api")) {
+        bool on = paramValue(request, "hw_api") == "1";
+        hwApiEnabled = on;
+        EEPROM.write(EEPROM_ADDR_HW_API, hwApiEnabled ? 0xAA : 0);
     }
     if (hasAnyParam(request, "dsmr_port")) {
         dsmrPortEnabled = paramValue(request, "dsmr_port") == "1";
@@ -1153,6 +1320,7 @@ void send_data_to_broker() {
             sent++;
         }
     }
+    if (jsonTopicEnabled && sent > 0) publishJsonTopic();
     stats.lastPublishAt    = now;
     stats.lastPublishCount = sent;
     DEBUG_PRINTF("Delta: %d/%d topics verstuurd\n", sent, (int)count);
@@ -1563,10 +1731,25 @@ void setup_ota() {
 // **********************************
 // * Setup MDNS                     *
 // **********************************
+// Aankondiging via mDNS, zodat de HomeWizard integratie van Home Assistant de P1 meter vindt
+bool hwMdnsAdvertised = false;
+bool mdnsStarted = false;
+void hwMdnsAdvertise() {
+    hwMdnsAdvertised = true;   // één poging per start, ook als het mislukt
+    if (!MDNS.addService("hwenergy", "tcp", 80)) return;
+    String serial = hwSerial();
+    MDNS.addServiceTxt("hwenergy", "tcp", "api_enabled", "1");
+    MDNS.addServiceTxt("hwenergy", "tcp", "path", "/api/v1");
+    MDNS.addServiceTxt("hwenergy", "tcp", "serial", serial.c_str());
+    MDNS.addServiceTxt("hwenergy", "tcp", "product_type", "HWE-P1");
+    MDNS.addServiceTxt("hwenergy", "tcp", "product_name", "P1 meter (tedzor)");
+}
+
 void setup_mdns() {
     DEBUG_PRINTLN(F("Starting MDNS responder service"));
     bool mdns_result = MDNS.begin(deviceName);
     if (mdns_result) MDNS.addService("http", "tcp", 80);
+    mdnsStarted = mdns_result;
 }
 
 // **********************************
@@ -1589,6 +1772,10 @@ void setup_webserver() {
     httpRestServer.on("/api/fs/file", P1_GET, handleFsDownload);
     httpRestServer.on("/api/fs/delete", P1_POST, handleFsDelete);
     httpRestServer.on("/api/fs/upload", P1_POST, handleFsUploadDone, handleFsUploadChunk);
+    // HomeWizard-compatibele API. "/api" als laatste van de /api routes: de server matcht
+    // "/api" ook als prefix van "/api/...".
+    httpRestServer.on("/api/v1/data", P1_GET, handleHwData);
+    httpRestServer.on("/api", P1_GET, handleHwApi);
 
     // Bestaande REST API (v2.7 compatibel)
     httpRestServer.on("/version", P1_GET, handleVersion);
@@ -1626,6 +1813,8 @@ void setup() {
     crashguardBoot();   // als eerste: crash herkennen en eventueel veilige modus kiezen
     EEPROM.begin(256);   // hoogste gebruikte adres is 239; buffer staat permanent in RAM
     dsmrPortEnabled = (EEPROM.read(EEPROM_ADDR_DSMR_PORT) == 0xA5);
+    jsonTopicEnabled = (EEPROM.read(EEPROM_ADDR_JSON_TOPIC) == 0xA9);
+    hwApiEnabled     = (EEPROM.read(EEPROM_ADDR_HW_API) == 0xAA);
     if (EEPROM.read(EEPROM_ADDR_PASS_FLAG) == 0xA6) read_eeprom(EEPROM_ADDR_WEB_PASS, 32).toCharArray(webPass, sizeof(webPass));
     P1Serial.setRxBufferSize(2048);   // ruim 2 s aan P1 data: overleeft een blokkerende MQTT connect
 #if defined(ESP8266)
@@ -1821,6 +2010,7 @@ void loop() {
 
     // DSMR netwerkpoort volgens de instelling starten/stoppen (alleen met WiFi)
     if (dsmrPortEnabled && !dsmrServerRunning && WiFi.status() == WL_CONNECTED) dsmrStart();
+    if (hwApiEnabled && !hwMdnsAdvertised && mdnsStarted && WiFi.status() == WL_CONNECTED) hwMdnsAdvertise();
     if (!dsmrPortEnabled && dsmrServerRunning) dsmrStop();
     dsmrHandle();
 

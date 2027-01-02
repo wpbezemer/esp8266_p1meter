@@ -739,6 +739,22 @@ De P1 meter kan de ruwe telegrammen ook doorgeven via een netwerkpoort, zoals ee
 
 MQTT en de DSMR poort kunnen tegelijk aan staan. Maximaal 2 gelijktijdige verbindingen; een verbinding die de data niet bijhoudt wordt verbroken, zodat de P1 uitlezing nooit blokkeert.
 
+## JSON topic
+
+Zet op `/settings` **JSON topic** aan. Na elke update met wijzigingen stuurt de P1 meter dan ook één bericht op `{root}/json` (niet retained) met alle waarden in echte eenheden: `power_w` (netto, negatief bij teruglevering), `energy_import_kwh`, `energy_import_t1_kwh`, …, per fase `l1_power_import_w`, `l1_current_a`, `l1_voltage_v`, gas `gas_m3` en de storingstellers. Bij een 1-fase meter vallen L2/L3 weg, zonder gasmeter het gas; Belgische meters krijgen er `average_demand_quarter_w` en `max_demand_month_w` bij. De losse topics blijven gewoon werken.
+
+Handig voor Node-RED, InfluxDB en Telegraf (`mqtt_consumer` met `data_format = "json"`, zie de Engelse README voor een voorbeeld).
+
+## HomeWizard-compatibele API
+
+Veel tools kunnen al lokaal een HomeWizard P1 meter uitlezen (API v1). Zet op `/settings` **HomeWizard-compatibele API** aan, dan antwoordt de P1 meter in hetzelfde formaat op `GET /api` (apparaatinfo) en `GET /api/v1/data` (actuele waarden).
+
+- **evcc:** meter template *HomeWizard P1*, host = IP-adres van de P1 meter.
+- **Home Assistant:** de integratie *HomeWizard Energy* vindt de P1 meter via mDNS (na een herstart), of voeg hem toe met het IP-adres.
+- Alleen-lezen en zonder login, net als het echte apparaat. Standaard uit.
+
+> Dit is een onafhankelijke, compatibele implementatie van de openbaar gedocumenteerde lokale HomeWizard API (v1), voor uitwisselbaarheid. Niet verbonden aan of goedgekeurd door HomeWizard. API v2 (met token) wordt niet ondersteund.
+
 ## Belgische meters
 
 De firmware leest ook de velden van Belgische (Fluvius) meters:
@@ -889,6 +905,8 @@ Instellingen in `settings.h` (buffergroottes, timeouts, versienummer) hoeven nor
 | 174–206 | 33 bytes | Webwachtwoord |
 | 207–238 | 32 bytes | Apparaatnaam (hostname) |
 | 239 | 1 byte | Identiteit (`0xA7` uniek, `0xA8` oud/vast) |
+| 240 | 1 byte | JSON topic aan (`0xA9`) |
+| 241 | 1 byte | HomeWizard-compatibele API aan (`0xAA`) |
 
 ---
 
