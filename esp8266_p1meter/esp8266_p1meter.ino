@@ -1199,7 +1199,7 @@ void mqttCallback(char *topic, byte *payload, unsigned int length) {
 // Waarschuwing als binary sensor in Home Assistant (device class "problem")
 void sendAlarmConfig(const __FlashStringHelper *name, const char *id, const __FlashStringHelper *icon, bool on) {
     char t[112];
-    snprintf(t, sizeof(t), "%s/binary_sensor/%s/%s/config", HA_DISCOVERY_PREFIX, legacyIdentity ? "p1meter" : deviceIdHA, id);
+    snprintf_P(t, sizeof(t), PSTR("%s/binary_sensor/%s/%s/config"), HA_DISCOVERY_PREFIX, legacyIdentity ? "p1meter" : deviceIdHA, id);
     if (!on) { mqtt_client.publish(t, "", true); return; }
     JsonDocument doc;
     doc[F("name")]               = name;
@@ -1219,14 +1219,14 @@ void sendAlarmConfig(const __FlashStringHelper *name, const char *id, const __Fl
 
 void publishAlarm(const char *id, bool active) {
     char t[96];
-    snprintf(t, sizeof(t), "%s/%s/state", MQTT_ROOT_TOPIC, id);
+    snprintf_P(t, sizeof(t), PSTR("%s/%s/state"), MQTT_ROOT_TOPIC, id);
     if (mqtt_client.connected()) mqtt_client.publish(t, active ? "ON" : "OFF", true);
 }
 
 // Storingslogboek: sensor met de laatste lange storing (tijdstip) en de lijst als attributen
 void sendPowerLogConfig(bool on) {
     char t[112];
-    snprintf(t, sizeof(t), "%s/sensor/%s/last_power_failure/config", HA_DISCOVERY_PREFIX, legacyIdentity ? "p1meter" : deviceIdHA);
+    snprintf_P(t, sizeof(t), PSTR("%s/sensor/%s/last_power_failure/config"), HA_DISCOVERY_PREFIX, legacyIdentity ? "p1meter" : deviceIdHA);
     if (!on || !powerLogSeen) { mqtt_client.publish(t, "", true); return; }
     JsonDocument doc;
     doc[F("name")]                  = F("Last Power Failure");
@@ -1249,19 +1249,19 @@ void publishPowerLog() {
     if (!mqtt_client.connected() || !powerLogSeen) return;
     char t[96], iso[28];
     const int last = powerLogLatest();
-    snprintf(t, sizeof(t), "%s/last_power_failure/state", MQTT_ROOT_TOPIC);
+    snprintf_P(t, sizeof(t), PSTR("%s/last_power_failure/state"), MQTT_ROOT_TOPIC);
     mqtt_client.publish(t, (last >= 0 && meterTimeIso(powerLog[last].ts, iso, sizeof(iso))) ? iso : "None", true);
     // {"count":2,"last_duration_s":240,"failures":[{"end":"...","duration_s":240},...]}  (max ~560 bytes)
     char js[620];
-    int n = snprintf(js, sizeof(js), "{\"count\":%u,\"last_duration_s\":%lu,\"failures\":[",
+    int n = snprintf_P(js, sizeof(js), PSTR("{\"count\":%u,\"last_duration_s\":%lu,\"failures\":["),
                      powerLogCount, last >= 0 ? (unsigned long)powerLog[last].dur : 0UL);
     for (uint8_t e = 0; e < powerLogCount && n < (int)sizeof(js) - 60; e++) {
         if (!meterTimeIso(powerLog[e].ts, iso, sizeof(iso))) continue;
-        n += snprintf(js + n, sizeof(js) - n, "%s{\"end\":\"%s\",\"duration_s\":%lu}",
+        n += snprintf_P(js + n, sizeof(js) - n, PSTR("%s{\"end\":\"%s\",\"duration_s\":%lu}"),
                       js[n - 1] == '[' ? "" : ",", iso, (unsigned long)powerLog[e].dur);
     }
     snprintf(js + n, sizeof(js) - n, "]}");
-    snprintf(t, sizeof(t), "%s/power_failures", MQTT_ROOT_TOPIC);
+    snprintf_P(t, sizeof(t), PSTR("%s/power_failures"), MQTT_ROOT_TOPIC);
     mqtt_client.publish(t, js, true);
 }
 
