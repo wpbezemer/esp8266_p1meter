@@ -62,7 +62,7 @@
     return { age: 400 + Math.round(rnd(sec, 9) * 500), ok: 48210 + Math.floor((Date.now() - START) / 1000), crc: 1, mqtt: true, safe: false,
       interval: 1000, ts: s.t.ts, tarif: low ? 1 : 2, p, r,
       t1: Math.round(s.imp * 0.56), t2: s.imp - Math.round(s.imp * 0.56), r1: Math.round(s.exp * 0.31), r2: s.exp - Math.round(s.exp * 0.31),
-      gas: s.gas, ph, ev: [7, 3, 0, 2] };
+      gas: s.gas, ph, ev: [7, 3, 0, 2], ol: 25, oa: 0, om: Math.max(...ph.map(x => x[2])), oph: 2, cl: 0, ca: 0 };
   }
 
   function history() {
@@ -90,7 +90,7 @@
     return out;
   }
 
-  const SETTINGS = { interval: 1, ha_discovery: true, dsmr_port: false, dsmr_port_nr: 8088, mqtt_host: '192.168.1.10', mqtt_port: '1883',
+  const SETTINGS = { overload_a: 25, capacity_w: 0, interval: 1, ha_discovery: true, dsmr_port: false, dsmr_port_nr: 8088, mqtt_host: '192.168.1.10', mqtt_port: '1883',
     mqtt_user: 'p1', mqtt_pass_set: true, web_pass_set: true, web_user: 'admin', json_topic: false, hw_api: true,
     device_name: 'p1meter-demo', mqtt_topic: 'homeassistant/sensor/p1meter-demo' };
 
@@ -108,7 +108,8 @@
       max_loop_us: 45900, interval: 1000, safe_mode: false, crash_count: 0, crashed_this_boot: false, last_crash: null,
       boot_reason: 'Software/System restart', ha_discovery: true, dsmr_port: false, dsmr_port_nr: 8088, dsmr_clients: 0, capacity: false,
       json_topic: false, hw_api: true, latest_ha: '', dsmr_version: '50', meter_time: s.t.ts,
-      meter_id: '4530303034303031353934363537313136', gas_id: '4730303139333430333231313232313137', gas_channel: 1 };
+      meter_id: '4530303034303031353934363537313136', gas_id: '4730303139333430333231313232313137', gas_channel: 1,
+      overload_limit: 25, overload_active: false, overload_count: 0, overload_last: '', capacity_limit_w: 0, capacity_active: false, capacity_count: 0, capacity_last: '' };
   }
 
   const RAW = () => { const l = live(), kw = v => (v / 1000).toFixed(3).padStart(6, '0'), kwh = v => (v / 1000).toFixed(3).padStart(10, '0');

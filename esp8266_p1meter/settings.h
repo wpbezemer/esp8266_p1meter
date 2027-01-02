@@ -20,7 +20,7 @@
 char telegram[P1_MAXLINELENGTH + 2];    // do not change
 
 // * The version of tedzor
-#define APPVERSION "2.18.0"            // verhoog bij elke wijziging, zie RELEASE_NOTES.md
+#define APPVERSION "2.19.0"            // verhoog bij elke wijziging, zie RELEASE_NOTES.md
 
 // * Wifi timeout in milliseconds
 #define WIFI_TIMEOUT 30000          // do not change

@@ -767,6 +767,23 @@ Veel tools kunnen al lokaal een HomeWizard P1 meter uitlezen (API v1). Zet op `/
 
 > Dit is een onafhankelijke, compatibele implementatie van de openbaar gedocumenteerde lokale HomeWizard API (v1), voor uitwisselbaarheid. Niet verbonden aan of goedgekeurd door HomeWizard. API v2 (met token) wordt niet ondersteund.
 
+## Waarschuwing bij overbelasting en capaciteitstarief
+
+Stel grenzen in op `/settings` → **Waarschuwingen** (standaard allebei uit):
+
+| Waarschuwing | Grens | Aan | Uit |
+|---|---|---|---|
+| **Overbelasting per fase** | Max. stroom in A, bijv. 25 bij een 3×25 A aansluiting | een fase zit 10 s op of boven de grens | 30 s minstens 1 A onder de grens |
+| **Capaciteitstarief** (België) | Max. kwartiergemiddelde in kW | het kwartiergemiddelde zit 10 s op of boven de grens | 30 s onder 95 % van de grens |
+
+De stroom per fase is de hoogste van wat de meter meldt (vaak hele ampères) en vermogen ÷ spanning (verbruik + teruglevering), wat ook decimalen geeft. Een korte piek, zoals een motor die aanslaat, telt niet.
+
+- **Dashboard:** een rode melding bovenaan, en een balkje per fase (groen, oranje vanaf 80 %, rood op de grens).
+- **Home Assistant:** binary sensors **Overload** en **Capacity Warning** (device class *problem*), alleen als de grens is ingesteld. MQTT: `.../overload/state` en `.../capacity_warning/state` (`ON`/`OFF`, retained).
+- **`/info`:** status, grens, hoe vaak het sinds de start gebeurde en de laatste keer (metertijd).
+
+> ⚠️ De **capaciteitstarief-waarschuwing is nog niet getest op een echte Belgische meter** (wel gebouwd en getest met voorbeeldtelegrammen). Feedback is welkom in een issue, met een ruw telegram van `/info`.
+
 ## Belgische meters
 
 De firmware leest ook de velden van Belgische (Fluvius) meters:
@@ -774,6 +791,7 @@ De firmware leest ook de velden van Belgische (Fluvius) meters:
 | Topic | Omschrijving | Eenheid |
 |-------|-------------|---------|
 | `.../average_demand_quarter/state` | Huidig kwartiergemiddelde (capaciteitstarief) | W (÷1000 = kW) |
+| `.../capacity_warning/state` | `ON`/`OFF` als het kwartiergemiddelde boven je grens zit (**niet getest** op een echte meter) | — |
 | `.../max_demand_month/state` | Hoogste kwartierpiek deze maand | W (÷1000 = kW) |
 
 Ook het gas (`0-n:24.2.3`), de versie (`0-0:96.1.4`) en de gasmeter ID (`0-n:96.1.1`) van Belgische meters worden gelezen. De capaciteitsvelden verschijnen pas (in MQTT, Home Assistant, het dashboard en `/telegram`) als de meter ze stuurt; op Nederlandse meters zie je ze dus niet.

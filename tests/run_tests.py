@@ -19,6 +19,7 @@ VARIABLES = read('variables.h')
 CRASHGUARD = read('crashguard.h')
 IMPROV = read('improv.h')
 HISTORY = read('history.h')
+ALARM = read('alarm.h')
 
 def between(text, start, end, include_end=False):
     i = text.index(start)
@@ -42,7 +43,7 @@ def gen_parse():
         'bool validateTelegram(int len);\nbool decode_telegram(int len);',
         '#define P1_HOST_TEST',
         HISTORY.replace('#pragma once', ''),
-        'static int g_histSaves = 0, g_histRecords = 0;\nvoid histSave() { g_histSaves++; }\nvoid histRecord() { g_histRecords++; }',
+        'static int g_histSaves = 0, g_histRecords = 0;\nvoid histSave() { g_histSaves++; }\nvoid histRecord() { g_histRecords++; }\nvoid alarmCheck() {}',
     ]
     for sig in ['unsigned int CRC16(', 'int FindCharInArrayRev(', 'long getValue(', 'bool getStringValue(',
                 'void rawAppend(', 'void rawFree(', 'void read_p1_hardwareserial(',
@@ -81,6 +82,9 @@ def gen_output():
 def gen_history():
     return HISTORY.replace('#pragma once', '')
 
+def gen_alarm():
+    return ALARM.replace('#pragma once', '')
+
 def gen_improv():
     return IMPROV.replace('#pragma once', '')
 
@@ -91,6 +95,7 @@ TESTS = {
     'test_improv.cpp': gen_improv,
     'test_output.cpp': gen_output,
     'test_history.cpp': gen_history,
+    'test_alarm.cpp': gen_alarm,
 }
 
 def main():

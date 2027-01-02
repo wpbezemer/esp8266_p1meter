@@ -10,6 +10,16 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 
 
 
+
+## 2.19.0
+
+- **Waarschuwing bij overbelasting per fase**: stel op `/settings` de max. stroom in (bijv. 25 A). Aan als een fase 10 s boven de grens zit, uit na 30 s minstens 1 A eronder. Stroom = hoogste van wat de meter meldt en vermogen ÷ spanning.
+- **Waarschuwing capaciteitstarief** (België): grens voor het kwartiergemiddelde in kW. **Nog niet getest op een echte Belgische meter.**
+- Dashboard: rode melding bovenaan en een belastingsbalkje per fase. `/info`: status, aantal keer en laatste keer.
+- Home Assistant: binary sensors **Overload** en **Capacity Warning** (alleen als de grens is ingesteld); MQTT `.../overload/state` en `.../capacity_warning/state`.
+- Tests: nieuwe `test_alarm` (41 controles): vertraging, korte pieken, herstelgrens, uitzetten, millis()-overloop.
+- Kleine fix: de placeholder van het MQTT-wachtwoord wordt nu ook vertaald.
+- English: overload warning per phase, capacity tariff warning (Belgium, not yet tested on a real meter), load bars, binary sensors in Home Assistant.
 ## 2.18.0
 
 - **Gasmeter op elk M-Bus kanaal**: automatisch gevonden op kanaal 1 t/m 4 (type 003), bijvoorbeeld kanaal 2 na vervanging van de gasmeter. Voorheen zag je dan geen gas. Een watermeter wordt genegeerd. `/info` toont het kanaal als het niet 1 is.

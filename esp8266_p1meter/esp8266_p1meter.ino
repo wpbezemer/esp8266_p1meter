@@ -106,6 +106,8 @@ void scheduleRestart(unsigned long delayMs);
 #define EEPROM_ADDR_IDENTITY        239    // 239 (1 byte, 0xA7 = unieke identiteit, 0xA8 = oude vaste identiteit)
 #define EEPROM_ADDR_JSON_TOPIC      240    // 240 (1 byte, 0xA9 = JSON topic aan)
 #define EEPROM_ADDR_HW_API          241    // 241 (1 byte, 0xAA = HomeWizard-compatibele API aan)
+#define EEPROM_ADDR_OVERLOAD_A      242    // 242 (1 byte, max. stroom per fase in A, 0 of >100 = uit)
+#define EEPROM_ADDR_CAPACITY_W      243    // 243-244 (uint16, grens kwartiergemiddelde in W, 0 of >50000 = uit)
 
 // * Initiate led blinker library
 Ticker ticker;
@@ -143,7 +145,14 @@ bool lineContinues = false;
 
 // * Belgische capaciteitsvelden: pas publiceren / aanmelden in HA als de meter ze stuurt
 bool capacitySeen = false;
-extern uint8_t gasChannel;          // M-Bus kanaal van de gasmeter (zie decodeMbusLine)
+extern uint8_t gasChannel;
+#include "alarm.h"
+uint8_t  overloadLimitA = 0;         // waarschuwing overbelasting per fase (0 = uit)
+uint16_t capacityLimitW = 0;         // waarschuwing capaciteitstarief, België (0 = uit)
+AlarmState overloadAlarm = {}, capacityAlarm = {};
+long    overloadMa    = 0;           // stroom van de zwaarst belaste fase (mA)
+uint8_t overloadPhase = 0;           // die fase (1-3)
+bool    alarmConfigDirty = false;    // grenzen gewijzigd: HA sensors opnieuw aanmelden          // M-Bus kanaal van de gasmeter (zie decodeMbusLine)
 bool capacityAnnounced = false;
 
 // * DSMR netwerkpoort (ruwe telegrammen), zie DSMR_TCP_PORT in variables.h
@@ -657,6 +666,8 @@ void handleApiLive(AsyncWebServerRequest *request) {
     resp->printf_P(PSTR(",\"ev\":[%ld,%ld,%ld,%ld]"),
         SHORT_POWER_OUTAGES, LONG_POWER_OUTAGES, SHORT_POWER_DROPS, SHORT_POWER_PEAKS);
     if (capacitySeen) resp->printf_P(PSTR(",\"cap\":[%ld,%ld]"), AVG_DEMAND_QUARTER, MAX_DEMAND_MONTH);
+    resp->printf_P(PSTR(",\"ol\":%u,\"oa\":%d,\"om\":%ld,\"oph\":%u,\"cl\":%u,\"ca\":%d"),
+        overloadLimitA, overloadAlarm.active, overloadMa, overloadPhase, capacityLimitW, capacityAlarm.active);
     resp->print('}');
     request->send(resp);
 }
@@ -720,6 +731,12 @@ void handleApiInfo(AsyncWebServerRequest *request) {
     resp->print(F(",\"meter_id\":"));     printJsonString(*resp, EQUIPMENTID);
     resp->print(F(",\"gas_id\":"));       printJsonString(*resp, GASEQUIPMENTID);
     resp->printf(",\"gas_channel\":%u", gasChannel);
+    resp->printf_P(PSTR(",\"overload_limit\":%u,\"overload_active\":%s,\"overload_count\":%u,\"overload_last\":"),
+        overloadLimitA, overloadAlarm.active ? "true" : "false", overloadAlarm.count);
+    printJsonString(*resp, overloadAlarm.lastTs);
+    resp->printf_P(PSTR(",\"capacity_limit_w\":%u,\"capacity_active\":%s,\"capacity_count\":%u,\"capacity_last\":"),
+        capacityLimitW, capacityAlarm.active ? "true" : "false", capacityAlarm.count);
+    printJsonString(*resp, capacityAlarm.lastTs);
     resp->print('}');
     request->send(resp);
 }
@@ -733,6 +750,7 @@ void handleApiSettingsGet(AsyncWebServerRequest *request) {
     resp->printf_P(PSTR(",\"ha_discovery\":%s"), HA_DISCOVERY ? "true" : "false");
     resp->printf_P(PSTR(",\"dsmr_port\":%s,\"dsmr_port_nr\":%d"), dsmrPortEnabled ? "true" : "false", DSMR_TCP_PORT);
     resp->printf_P(PSTR(",\"json_topic\":%s,\"hw_api\":%s"), jsonTopicEnabled ? "true" : "false", hwApiEnabled ? "true" : "false");
+    resp->printf_P(PSTR(",\"overload_a\":%u,\"capacity_w\":%u"), overloadLimitA, capacityLimitW);
     resp->print(F(",\"mqtt_host\":"));  printJsonString(*resp, MQTT_HOST);
     resp->print(F(",\"mqtt_port\":"));  printJsonString(*resp, MQTT_PORT);
     resp->print(F(",\"mqtt_user\":"));  printJsonString(*resp, MQTT_USER);
@@ -786,6 +804,16 @@ void handleApiSettingsPost(AsyncWebServerRequest *request) {
         bool on = paramValue(request, "hw_api") == "1";
         hwApiEnabled = on;
         EEPROM.write(EEPROM_ADDR_HW_API, hwApiEnabled ? 0xAA : 0);
+    }
+    if (hasAnyParam(request, "overload_a")) {
+        const long a = paramValue(request, "overload_a").toInt();
+        if (a < 0 || a > 100) { request->send(400, "application/json", "{\"ok\":false,\"error\":\"max. stroom moet 0-100 A zijn\"}"); return; }
+        if (a != overloadLimitA) { overloadLimitA = (uint8_t)a; EEPROM.write(EEPROM_ADDR_OVERLOAD_A, overloadLimitA); alarmConfigDirty = true; }
+    }
+    if (hasAnyParam(request, "capacity_w")) {
+        const long w = paramValue(request, "capacity_w").toInt();
+        if (w < 0 || w > 50000) { request->send(400, "application/json", "{\"ok\":false,\"error\":\"grens moet 0-50 kW zijn\"}"); return; }
+        if (w != capacityLimitW) { capacityLimitW = (uint16_t)w; EEPROM.put(EEPROM_ADDR_CAPACITY_W, capacityLimitW); alarmConfigDirty = true; }
     }
     if (hasAnyParam(request, "dsmr_port")) {
         dsmrPortEnabled = paramValue(request, "dsmr_port") == "1";
@@ -1135,6 +1163,65 @@ void mqttCallback(char *topic, byte *payload, unsigned int length) {
     DEBUG_PRINTF("Nieuwste versie volgens HA: %s\n", LATEST_HA_VERSION);
 }
 
+// Waarschuwing als binary sensor in Home Assistant (device class "problem")
+void sendAlarmConfig(const __FlashStringHelper *name, const char *id, const __FlashStringHelper *icon, bool on) {
+    char t[112];
+    snprintf(t, sizeof(t), "%s/binary_sensor/%s/%s/config", HA_DISCOVERY_PREFIX, legacyIdentity ? "p1meter" : deviceIdHA, id);
+    if (!on) { mqtt_client.publish(t, "", true); return; }
+    JsonDocument doc;
+    doc[F("name")]               = name;
+    doc[F("unique_id")]          = String(uniquePrefix) + id;
+    doc[F("device_class")]       = F("problem");
+    doc[F("icon")]               = icon;
+    doc[F("state_topic")]        = String(MQTT_ROOT_TOPIC) + "/" + id + F("/state");
+    doc[F("availability_topic")] = statusTopic;
+    JsonObject dev = doc[F("device")].to<JsonObject>();
+    dev[F("identifiers")][0] = deviceIdHA;
+    dev[F("name")]           = haDeviceName();
+    dev[F("sw_version")]     = F(APPVERSION);
+    String js;
+    serializeJson(doc, js);
+    mqtt_client.publish(t, js.c_str(), true);
+}
+
+void publishAlarm(const char *id, bool active) {
+    char t[96];
+    snprintf(t, sizeof(t), "%s/%s/state", MQTT_ROOT_TOPIC, id);
+    if (mqtt_client.connected()) mqtt_client.publish(t, active ? "ON" : "OFF", true);
+}
+
+// Aanmelden of verwijderen, afhankelijk van de grenzen; daarna de huidige status
+void sendAlarmConfigs(bool on) {
+    const bool ol = on && overloadLimitA > 0, cl = on && capacityLimitW > 0 && capacitySeen;
+    sendAlarmConfig(F("Overload"),         "overload",         F("mdi:flash-alert"), ol);
+    sendAlarmConfig(F("Capacity Warning"), "capacity_warning", F("mdi:gauge-full"),  cl);
+    if (ol) publishAlarm("overload", overloadAlarm.active);
+    if (cl) publishAlarm("capacity_warning", capacityAlarm.active);
+}
+
+// Na elk geldig telegram: grenzen controleren
+void alarmCheck() {
+    const unsigned long now = millis();
+    if (overloadLimitA) {
+        const long ma[3] = {
+            phaseMilliAmps(L1_INSTANT_POWER_CURRENT, L1_INSTANT_POWER_USAGE, L1_INSTANT_POWER_RETURN, L1_VOLTAGE),
+            phaseMilliAmps(L2_INSTANT_POWER_CURRENT, L2_INSTANT_POWER_USAGE, L2_INSTANT_POWER_RETURN, L2_VOLTAGE),
+            phaseMilliAmps(L3_INSTANT_POWER_CURRENT, L3_INSTANT_POWER_USAGE, L3_INSTANT_POWER_RETURN, L3_VOLTAGE) };
+        long mx = -1; uint8_t ph = 1;
+        for (uint8_t i = 0; i < 3; i++) if (ma[i] > mx) { mx = ma[i]; ph = i + 1; }
+        overloadMa = mx; overloadPhase = ph;
+        const long lim = (long)overloadLimitA * 1000L;
+        if (alarmStep(overloadAlarm, mx >= lim, mx < lim - 1000L, now, DSRMTIMESTAMP))
+            publishAlarm("overload", overloadAlarm.active);
+    } else if (alarmDisable(overloadAlarm)) publishAlarm("overload", false);
+
+    if (capacityLimitW && capacitySeen) {
+        if (alarmStep(capacityAlarm, AVG_DEMAND_QUARTER >= (long)capacityLimitW,
+                      AVG_DEMAND_QUARTER < (long)capacityLimitW * 95L / 100L, now, DSRMTIMESTAMP))
+            publishAlarm("capacity_warning", capacityAlarm.active);
+    } else if (alarmDisable(capacityAlarm)) publishAlarm("capacity_warning", false);
+}
+
 void haDiscovery(const String& setHomeAssistant) {
     sendHomeAssistantConfig(F("L1 instant power usage"),       F("l1_instant_power_usage"),    F("power"),       setHomeAssistant, false);
     sendHomeAssistantConfig(F("L1 Instant Power Current"),     F("l1_instant_power_current"),  F("current"),     setHomeAssistant, false);
@@ -1181,6 +1268,7 @@ void haDiscovery(const String& setHomeAssistant) {
     }
 
     sendFirmwareUpdateConfig(setHomeAssistant == "on");
+    sendAlarmConfigs(setHomeAssistant == "on");
 
     // v2.7 had "Update Available" en "Latest Version" sensors: retained config en state opruimen
     static const char* const oldSensors[] = {"update_available", "latest_version"};
@@ -1581,6 +1669,7 @@ bool validateTelegram(int len) {
                                       RETURNDELIVERY_LOW_TARIF + RETURNDELIVERY_HIGH_TARIF, GAS_METER_M3);
         if (hf & HIST_CHANGED) histSave();
         if ((hf & HIST_NEWDAY) || !histRecorded) { histRecord(); histRecorded = true; }
+        alarmCheck();
     }
     return result;
 }
@@ -1876,10 +1965,14 @@ void setup_webserver() {
 // **********************************
 void setup() {
     crashguardBoot();   // als eerste: crash herkennen en eventueel veilige modus kiezen
-    EEPROM.begin(256);   // hoogste gebruikte adres is 239; buffer staat permanent in RAM
+    EEPROM.begin(256);   // hoogste gebruikte adres is 244; buffer staat permanent in RAM
     dsmrPortEnabled = (EEPROM.read(EEPROM_ADDR_DSMR_PORT) == 0xA5);
     jsonTopicEnabled = (EEPROM.read(EEPROM_ADDR_JSON_TOPIC) == 0xA9);
     hwApiEnabled     = (EEPROM.read(EEPROM_ADDR_HW_API) == 0xAA);
+    overloadLimitA   = EEPROM.read(EEPROM_ADDR_OVERLOAD_A);
+    if (overloadLimitA > 100) overloadLimitA = 0;             // nooit ingesteld (0xFF)
+    EEPROM.get(EEPROM_ADDR_CAPACITY_W, capacityLimitW);
+    if (capacityLimitW > 50000) capacityLimitW = 0;
     if (EEPROM.read(EEPROM_ADDR_PASS_FLAG) == 0xA6) read_eeprom(EEPROM_ADDR_WEB_PASS, 32).toCharArray(webPass, sizeof(webPass));
     P1Serial.setRxBufferSize(2048);   // ruim 2 s aan P1 data: overleeft een blokkerende MQTT connect
 #if defined(ESP8266)
@@ -2158,7 +2251,9 @@ void loop() {
         sendHomeAssistantConfig(F("Average Demand Quarter"), F("average_demand_quarter"), F("power"), "on", false);
         sendHomeAssistantConfig(F("Max Demand Month"),       F("max_demand_month"),       F("power"), "on", false);
         capacityAnnounced = true;
+        alarmConfigDirty  = true;                 // nu kan ook de capaciteitswaarschuwing
     }
+    if (alarmConfigDirty && HA_DISCOVERY && haDiscoverySetupRun) { sendAlarmConfigs(true); alarmConfigDirty = false; }
 
     if (HA_DISCOVERY && !haDiscoverySetupRun) {
         haDiscovery("on");

@@ -26,6 +26,7 @@ Open-source firmware that reads a **DSMR P1 smart meter** (Netherlands, Belgium)
 - [DSMR network port](#dsmr-network-port)
 - [JSON topic](#json-topic)
 - [HomeWizard-compatible API](#homewizard-compatible-api)
+- [Overload and capacity warnings](#overload-and-capacity-warnings)
 - [Belgian meters](#belgian-meters)
 - [Security](#security)
 - [Crash monitoring and safe mode](#crash-monitoring-and-safe-mode)
@@ -228,6 +229,7 @@ Diagnostics and status:
 | `<root>/crash/state` | JSON with crash details |
 | `<root>/event` | Once per start, not retained: `{"event":"boot"|"crash"|"safe_mode", ...}` |
 | `<root>/json` | All values in one message (when the JSON topic is enabled) |
+| `<root>/overload/state`, `<root>/capacity_warning/state` | `ON` / `OFF`, when the limit is set (see [warnings](#overload-and-capacity-warnings)) |
 | `<root>/wifi_rssi/state`, `<root>/uptime/state`, `<root>/free_heap/state` | WiFi signal (dBm), uptime (s), free memory (bytes); every minute, diagnostic sensors in Home Assistant |
 | `<root>/firmware/state`, `<root>/firmware/latest` | Installed version; latest version (set by Home Assistant, see below) |
 
@@ -383,6 +385,38 @@ Many tools can already read a HomeWizard P1 meter over the local network (API v1
 > This is an independent, compatible implementation of the publicly documented HomeWizard local API (v1) for interoperability. It is not affiliated with or endorsed by HomeWizard. API v2 (with token) is not supported.
 
 ---
+
+## Overload and capacity warnings
+
+Set limits on `/settings` → **Warnings** (both off by default):
+
+| Warning | Limit | On | Off |
+|---|---|---|---|
+| **Overload per phase** | Max. current in A, e.g. 25 for a 3×25 A connection | a phase stays at or above the limit for 10 s | 30 s at least 1 A below the limit |
+| **Capacity tariff** (Belgium) | Max. quarter-hour average in kW | the quarter-hour average stays at or above the limit for 10 s | 30 s below 95 % of the limit |
+
+The current per phase is the highest of what the meter reports (often whole amperes) and power ÷ voltage (usage + return), which also gives decimals. A short peak, like a motor starting, does not trigger the warning.
+
+- **Dashboard:** a red message at the top, and a load bar per phase (green, orange from 80 %, red at the limit).
+- **Home Assistant:** binary sensors **Overload** and **Capacity Warning** (device class *problem*), created only when the limit is set. MQTT: `<root>/overload/state` and `<root>/capacity_warning/state` (`ON`/`OFF`, retained).
+- **`/info`:** status, limit, how often it happened since the start, and the last time (meter time).
+
+> ⚠️ The **capacity tariff warning has not been tested on a real Belgian meter** yet (it was built and tested with sample telegrams). Feedback is welcome in an issue, with a raw telegram from `/info`.
+
+Example: pause an EV charger while a phase is overloaded.
+
+```yaml
+automation:
+  - alias: "P1 meter: pause charger on overload"
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.p1_meter_overload
+        to: "on"
+    action:
+      - service: switch.turn_off
+        target:
+          entity_id: switch.ev_charger
+```
 
 ## Belgian meters
 
