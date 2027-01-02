@@ -116,13 +116,27 @@ Alles is goed met de hand te solderen. De LCSC-nummers zijn veelgebruikte basiso
 
 De LOLIN C3 mini heeft hetzelfde formaat als de D1 mini, met 5V, GND en 3V3 op dezelfde plek. De P1 data gaat naar de plek van **RX**; op de C3 mini is dat GPIO20 (`P1_RX_PIN` in de firmware). **Controleer dit met de pinout van je bordje voordat je de PCB bestelt.** Zodra de C3 bordjes binnen zijn, testen we dit en passen we dit document aan.
 
+## Actieve P1-splitter
+
+Het bord werkt ook op een uitgang van een **actieve (gevoede) P1-splitter** in plaats van direct op de meter:
+
+| | Met een actieve splitter |
+|---|---|
+| **Voeding** | De splitter levert 5 V op pin 1, vaak meer dan de 250 mA van de meter. Het bord gebruikt die via D1, net als bij de meter. |
+| **USB-C** | Niet nodig, maar mag er tegelijk in: de diodes houden de voedingen gescheiden. |
+| **RTS** | Het bord zet RTS hoog. Een splitter vraagt de data meestal zelf op en negeert RTS; dat kan geen kwaad. |
+| **Data** | De splitter stuurt het telegram door. De firmware merkt geen verschil. |
+
+**Let op de datalijn.** Een P1-uitgang hoort volgens de DSMR-norm **open collector** te zijn, en goede splitters doen dat. Sommige goedkope splitters sturen de datalijn zelf naar **5 V**. Dat is te veel voor de RX-pin, zeker bij de ESP32-C3. Controleer dit met stap 4 van [Eerste keer testen](#eerste-keer-testen). Staat in de beschrijving "open collector" of "DSMR-conform", dan zit je goed.
+
 ## Eerste keer testen
 
 1. Soldeer alles **behalve de module** (de headers wel).
 2. Sluit alleen USB-C aan. Meet met een multimeter tussen **G** en **5V** op de header: ~4,6–4,8 V.
-3. Haal USB-C los en sluit de meter aan met een rechte RJ12 kabel. Meet weer: ~4,6–4,8 V (alleen bij DSMR 5).
-4. Meet tussen **G** en **3V3**: 0 V (zonder module is er nog geen 3,3 V). Meet tussen **5V** en **3V3**: geen kortsluiting.
-5. Alles goed? Stroom eraf, module erop (antenne naar rechts, USB naar links), en aansluiten.
+3. Haal USB-C los en sluit de meter (of de splitter) aan met een rechte RJ12 kabel. Meet weer: ~4,6–4,8 V (alleen bij DSMR 5 of een actieve splitter).
+4. Meet met de meter of splitter aangesloten tussen **G** en **RX**: zonder module hoort daar **nooit meer dan ~0,5 V** te staan, want de pull-up krijgt pas 3,3 V van de module. Zie je rond **5 V**? Dan stuurt de meter of splitter de datalijn actief; sluit de module dan **niet** aan.
+5. Meet tussen **5V** en **3V3**: geen kortsluiting.
+6. Alles goed? Stroom eraf, module erop (antenne naar rechts, USB naar links), en aansluiten.
 
 ## Let op
 

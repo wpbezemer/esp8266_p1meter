@@ -131,6 +131,12 @@ Put a **10 kΩ pull-up** between 3.3V and the DATA pin. The firmware inverts the
 
 Add a **470 µF** capacitor near the ESP: WiFi transmit peaks (300–400 mA) exceed what the meter can deliver. See [`hardware/PCB.md`](hardware/PCB.md).
 
+### Active P1 splitter
+
+You can also connect the P1 meter to an output of an **active (powered) P1 splitter** instead of the meter itself. The splitter supplies 5 V on pin 1 (often more than the meter's 250 mA) and forwards the telegram; the firmware sees no difference.
+
+**Check one thing first:** a P1 output must be **open collector** (DSMR standard), and good splitters are. Some cheap splitters drive the data line to **5 V** themselves, which is too much for the RX pin (certainly on the ESP32-C3). Measure without the module plugged in: between **G** and **RX** you should see at most ~3.3 V (the board's pull-up). Around 5 V? Don't use that splitter. Look for "open collector" or "DSMR compliant" in the description.
+
 > **After flashing over USB, remove power once completely** (USB and P1 cable) before connecting to the meter. After a USB flash the ESP8266 remembers the "flash mode"; the first software restart (after an update or `/restart`) then hangs until a real power cycle. After one power cycle, all remote updates and restarts are safe.
 
 ---

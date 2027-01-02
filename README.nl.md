@@ -125,6 +125,12 @@ Gebruik een **10kΩ pull-up weerstand** tussen 3.3V en de DATA (RXD) pin van de 
 
 > Werkt op de meeste DSMR5+ meters. Op een Landis+Gyr E360 werkt 3.3V op RTS — 5V voeding is niet noodzakelijk.
 
+### Actieve P1-splitter
+
+Je kunt de P1 meter ook aansluiten op een uitgang van een **actieve (gevoede) P1-splitter** in plaats van op de meter zelf. De splitter levert 5 V op pin 1 (vaak meer dan de 250 mA van de meter) en stuurt het telegram door; de firmware merkt geen verschil.
+
+**Controleer één ding eerst:** een P1-uitgang hoort **open collector** te zijn (DSMR-norm), en goede splitters doen dat. Sommige goedkope splitters sturen de datalijn zelf naar **5 V**; dat is te veel voor de RX-pin (zeker bij de ESP32-C3). Meet zonder module erop: tussen **G** en **RX** hoort maximaal ~3,3 V te staan (de pull-up van het bord). Rond 5 V? Gebruik die splitter dan niet. Let op "open collector" of "DSMR-conform" in de beschrijving.
+
 ---
 
 ## Installatie
