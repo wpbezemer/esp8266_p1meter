@@ -8,7 +8,7 @@ Versienummer staat in `esp8266_p1meter/settings.h` (`APPVERSION`) en wordt bij e
 
 ## 2.11.0
 
-- **ESP32-C3 ondersteuning (LOLIN C3 mini)**: dezelfde firmware, gebouwd voor beide chips. P1 data op een eigen UART (`P1_RX_PIN`, standaard GPIO20 = plek van RX), zodat USB vrij blijft voor flashen en debug
+- **ESP32-C3 ondersteuning (LOLIN C3 mini)** — *nog niet getest op hardware*: dezelfde firmware, gebouwd voor beide chips. P1 data op een eigen UART (`P1_RX_PIN`, standaard GPIO20 = plek van RX), zodat USB vrij blijft voor flashen en debug
 - Release bevat nu `firmware.bin` (ESP8266) en `firmware-esp32c3.bin` (ESP32-C3); `/update` kiest automatisch het juiste bestand
 - Installatiepagina herkent zelf of er een ESP8266 of ESP32-C3 is aangesloten
 - Crash bewaking op de ESP32-C3: reden (ook brownout), uptime, geheugen en metertijd bij de crash
